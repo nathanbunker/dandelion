@@ -47,15 +47,51 @@ public class EligibleAgentWorkService {
         return scheduled != null && !scheduled.isAfter(today);
     }
 
-    /** Due, open agent actions for this user (optionally one agent), oldest first. */
-    @SuppressWarnings("unchecked")
+    /** The workload key that means "no unattended profile": an agent does it with the person watching. */
+    public static final String WORKLOAD_DEFAULT = "default";
+
+    /**
+     * Whether the runner may take this action headless. "Performed by" an agent means the agent does
+     * the work with the person watching (Start Claude); only an action whose agent config (its own or
+     * its template root's) names a workload other than "default" is unattended work, e.g.
+     * work-hygiene-prep or the Gmail triage.
+     */
+    public boolean isUnattended(Session session, ActionNext action) {
+        return isUnattendedWorkload(configFor(session, action));
+    }
+
+    public static boolean isUnattendedWorkload(ActionAgentConfig config) {
+        String key = config == null ? null : config.getWorkloadKey();
+        return key != null && key.trim().length() > 0 && !WORKLOAD_DEFAULT.equalsIgnoreCase(key.trim());
+    }
+
+    /** Due, open, unattended agent actions for the runner (optionally one agent), oldest first. */
     public List<ActionNext> eligible(Session session, WebUser webUser, int workspaceId, String agentKey,
             LocalDate today, Date now) {
         syncPerTargetPreps(session, webUser, workspaceId, today, now);
-        return eligibleWithoutSync(session, webUser, workspaceId, agentKey, today);
+        return unattendedOnly(session, eligibleWithoutSync(session, webUser, workspaceId, agentKey, today));
     }
 
-    /** The same answer without creating or moving preps, for read-only callers (MCP). */
+    /** The runner's list without creating or moving preps (when another request holds the lock). */
+    public List<ActionNext> eligibleUnattendedWithoutSync(Session session, WebUser webUser, int workspaceId,
+            String agentKey, LocalDate today) {
+        return unattendedOnly(session, eligibleWithoutSync(session, webUser, workspaceId, agentKey, today));
+    }
+
+    private List<ActionNext> unattendedOnly(Session session, List<ActionNext> actions) {
+        List<ActionNext> unattended = new ArrayList<ActionNext>();
+        for (ActionNext action : actions) {
+            if (isUnattended(session, action)) {
+                unattended.add(action);
+            }
+        }
+        return unattended;
+    }
+
+    /**
+     * Due, open agent actions, attended or not, without creating or moving preps: the agent-key work
+     * list (MCP), where a person picks what to start.
+     */
     @SuppressWarnings("unchecked")
     public List<ActionNext> eligibleWithoutSync(Session session, WebUser webUser, int workspaceId, String agentKey,
             LocalDate today) {

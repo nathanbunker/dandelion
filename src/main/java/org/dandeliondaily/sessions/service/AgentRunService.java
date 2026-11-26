@@ -131,7 +131,7 @@ public class AgentRunService {
             eligible = eligibleService.eligible(session, webUser, workspaceId, agentKey, today, now);
         } else {
             // Another request holds the lock: list what is there without waiting (claim rechecks).
-            eligible = eligibleService.eligibleWithoutSync(session, webUser, workspaceId, agentKey, today);
+            eligible = eligibleService.eligibleUnattendedWithoutSync(session, webUser, workspaceId, agentKey, today);
         }
         List<Map<String, Object>> items = new ArrayList<Map<String, Object>>();
         for (ActionNext action : eligible) {
@@ -230,6 +230,9 @@ public class AgentRunService {
         }
         LocalDate today = webUser.getLocalDateToday();
         String reason = eligibleService.whyNotEligible(session, webUser, workspaceId, action, today);
+        if (reason == null && !eligibleService.isUnattended(session, action)) {
+            reason = "attended: no unattended workload is set, so it is started by a person";
+        }
         if (reason != null) {
             throw SessionException.conflict("not_eligible", "This action can't be run now (" + reason + ").");
         }
@@ -655,32 +658,22 @@ public class AgentRunService {
 
     /**
      * Records a failure in the caller's transaction: the source stays open with the redacted error
-     * appended, the claim is released, one failure action is created in the source's project for
-     * today, and (Gmail) redacted partial outcomes are added to the human target.
+     * and a Retry pointer appended to its notes, the claim is released, and (Gmail) redacted partial
+     * outcomes are added to the human target. No separate failure action is created: the source
+     * action itself shows the failure and its Retry button. (failure_action_next_id stays null; older
+     * runs may still point at a failure action, which Retry and a later success still handle.)
      */
     Outcome failInTx(Session session, WebUser webUser, AgentRun run, ActionNext source, String error,
             String partialOutcome, String status, Date now) {
         String reason = redact(error == null || error.trim().length() == 0 ? "No error was reported." : error);
         String partial = partialOutcome == null || partialOutcome.trim().length() == 0 ? null : redact(partialOutcome);
         String stamp = stamp(webUser, now);
-        ActionNext failure = null;
         if (source != null) {
             String block = "Agent run " + (STATUS_EXPIRED.equals(status) ? "expired" : "failed") + " " + stamp
                     + " (attempt " + run.getAttemptToken().substring(0, 8) + "): " + reason
-                    + (partial == null ? "" : "\nPartly done: " + partial);
+                    + (partial == null ? "" : "\nPartly done: " + partial)
+                    + "\nIt won't run again until you press Retry on this action.";
             notesService.append(session, source, block, null);
-            Project project = SessionAccess.project(session, source);
-            if (project != null) {
-                failure = actionFactory.create(session, webUser, project,
-                        SessionActionFactory.clip(source.getNextDescription(), 1100) + " - agent run "
-                                + (STATUS_EXPIRED.equals(status) ? "expired" : "failed") + ", see notes",
-                        null, webUser.getLocalDateToday(),
-                        "The agent run for action #" + source.getActionNextId() + " "
-                                + (STATUS_EXPIRED.equals(status) ? "expired" : "failed") + " " + stamp + ":\n"
-                                + reason + (partial == null ? "" : "\nPartly done: " + partial)
-                                + "\nIt won't run again until you press Retry here or on the action.",
-                        Integer.valueOf(source.getActionNextId()), now);
-            }
         }
         if (partial != null && run.getTargetActionNextId() != null) {
             ActionNext target = (ActionNext) session.get(ActionNext.class, run.getTargetActionNextId());
@@ -692,7 +685,6 @@ public class AgentRunService {
         run.setRunStatus(status);
         run.setErrorText(reason);
         run.setFinishedDate(now);
-        run.setFailureActionNextId(failure == null ? null : Integer.valueOf(failure.getActionNextId()));
         session.update(run);
         Map<String, Object> body = failureBody(run);
         body.put("replayed", Boolean.FALSE);
@@ -713,7 +705,7 @@ public class AgentRunService {
         return body;
     }
 
-    /** Runs whose lease ran out become EXPIRED, visibly, with a failure action each. */
+    /** Runs whose lease ran out become EXPIRED, visibly, with a note and Retry on the action. */
     @SuppressWarnings("unchecked")
     public int expireStale(Session session, WebUser webUser, int workspaceId, Date now) {
         List<AgentRun> stale = LockingReads.staleRuns(session, webUser.getWebUserId(), now);

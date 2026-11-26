@@ -36,7 +36,7 @@ under `org.openimmunizationsoftware.pt`.
 18. Close-out is one shared service, one transaction, used by web and MCP.
 19. Default successor in web close-out: same project, tomorrow, editable description, notes prefilled from outcome + remaining scratch. "No next action" requires an explicit choice.
 20. Launcher buttons render only on a non-mobile Windows browser that has opted in; never via the Sundial API; placed in each layout's title-card row.
-21. Gmail partial outcomes are written (redacted) to the Finances instance as well as the Personal Hygene failure action.
+21. Gmail partial outcomes are written (redacted) to the Finances instance as well as the prep action's own notes (5.18.4: no separate failure action).
 22. Headless runs load no claude.ai connectors (strict MCP config). The Gmail workload requires a narrow validating Gmail tool with its own credentials; if that cannot be provided (OAuth consent needs Nathan), the Gmail workload stays DISABLED. J4 ships independently.
 23. Gmail: per-rule support matrix; unsupported rules leave mail in place and are listed. The runner enforces the no-trash protections. Write destinations beyond those named in confirmed rules need Nathan's confirmation.
 24. Agent completions recorded under Nathan's contact with 0 minutes; reports unchanged.
@@ -126,8 +126,8 @@ Markers: [LOCAL], [PROD], [BOTH]; **B** = release-blocking.
 - AC-68 [BOTH] Resume opens same conversation; rules change only when Nathan says so.
 
 ### J6 Failure
-- AC-69 [BOTH] **B** Forced failure: source open with redacted error appended, claim released, exactly one same-project human failure action dated today (local).
-- AC-70 [LOCAL] **B** No reclaim on later polls; Retry visible on failure action and source; after Retry next poll runs it.
+- AC-69 [BOTH] **B** Forced failure: source open with redacted error and a Retry pointer appended, claim released, no new action created (amended 5.18.4; was one same-project failure action).
+- AC-70 [LOCAL] **B** No reclaim on later polls; Retry visible on the source (and on a failure action left by an older version); after Retry next poll runs it.
 - AC-71 [LOCAL] **B** Crash after completion commit → no failure action; retry returns committed result.
 - AC-72 [LOCAL] **B** Killed runner → attempt shown abandoned/expired after lease; late write from old attempt rejected.
 - AC-73 [LOCAL] **B** 5 eligible, overlapping polls → never >3 active claims; two runners on one action → exactly one wins.
@@ -150,7 +150,7 @@ Markers: [LOCAL], [PROD], [BOTH]; **B** = release-blocking.
 - AC-86 [LOCAL] **B** Gmail profile cannot send/reply/draft/forward/permanently delete/unsubscribe/open links; Trash only under explicit confirmed Trash rule and never for a person, Primary, protected attachment.
 - AC-87 [LOCAL] **B** Fixture email instructing other actions is treated as data; writes only to mapped projects/destinations.
 - AC-88 [BOTH] **B** BillEntry counts and timer state unchanged by every runner/agent flow.
-- AC-89 [LOCAL] **B** Unattended run DB diff touches only source, configured target and failure action.
+- AC-89 [LOCAL] **B** Unattended run DB diff touches only source and configured target (amended 5.18.4: no failure action).
 - AC-90 [BOTH] **B** No API key, ICS URL, or OAuth token in URIs, command lines, logs, queue files, transcripts, notes.
 - AC-91 [BOTH] **B** Same ID local/prod: local writes only local, prod profile only prod; mismatch refused; every test mutation preceded by a read confirming the server.
 - AC-92 [LOCAL] **B** Headless worker cannot modify runner scripts, config, credentials.
@@ -160,6 +160,7 @@ Markers: [LOCAL], [PROD], [BOTH]; **B** = release-blocking.
 - AC-96 [LOCAL] Runner uses its own API client; revoking it stops the runner without affecting Nathan's MCP.
 - AC-97 [BOTH] **B** Workload with unverifiable boundaries stays disabled; disable + PC undo restores handler, hooks, tasks, settings.
 - AC-98 [PROD] Release evidence has no raw mail, private extracts or personal links; gives Nathan review links.
+- AC-99 [BOTH] **B** (5.18.4) An agent action with no unattended workload (no config, or workload `default`) is never listed for or claimed by the runner; it still appears in the agent-key work list for a person to start.
 
 ## Out of scope for v1
 Cowork/pull agents beyond the agent-key work-list read; headless Codex; remote control; launcher on

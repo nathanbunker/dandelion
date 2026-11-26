@@ -188,9 +188,28 @@ public class ActionSessionsPersistenceTest {
         return LocalDate.now(TimeZone.getTimeZone(WebUser.AMERICA_DENVER).toZoneId());
     }
 
+    /**
+     * An action; a stand-alone agent action is made unattended work (a test workload), since the
+     * runner only takes agent actions with an unattended workload. See attendedAction.
+     */
     private int action(int projectId, String description, LocalDate date, String agent, Integer templateId)
             throws SQLException {
-        return action(projectId, description, date, agent, templateId, null, null);
+        int id = action(projectId, description, date, agent, templateId, null, null);
+        if (agent != null && templateId == null) {
+            exec("insert into action_agent_config (action_next_id, workload_key, handoff_mode) values (" + id
+                    + ", 'test-unattended', 'SAME_PROJECT_REVIEW')");
+        }
+        return id;
+    }
+
+    /** An agent action with no unattended workload: the person starts it and watches. */
+    private int attendedAction(String description, String workloadKey) throws SQLException {
+        int id = action(PROJECT_ID, description, today(), "claude-code", null, null, null);
+        if (workloadKey != null) {
+            exec("insert into action_agent_config (action_next_id, workload_key, handoff_mode) values (" + id
+                    + ", '" + workloadKey + "', 'SAME_PROJECT_REVIEW')");
+        }
+        return id;
     }
 
     private int action(int projectId, String description, LocalDate date, String agent, Integer templateId,
@@ -370,32 +389,72 @@ public class ActionSessionsPersistenceTest {
         assertFalse(eligible().contains(Integer.valueOf(prep)));
     }
 
+    // ------------------------------------------------------------------ attended agent work
+
+    @Test
+    public void attendedAgentWorkIsNeverClaimed() throws Exception {
+        int noConfig = attendedAction("Watched work, no config", null);
+        int defaultWorkload = attendedAction("Watched work, default workload", "default");
+        int unattended = action(PROJECT_ID, "Prepare daily triage", today(), "claude-code", null);
+        assertEquals(java.util.Arrays.asList(Integer.valueOf(unattended)), eligible());
+        for (int id : new int[] { noConfig, defaultWorkload }) {
+            try {
+                claim(id, new Date());
+                fail("attended action " + id + " was claimed");
+            } catch (SessionException refused) {
+                assertEquals(409, refused.getStatus());
+            }
+        }
+        assertEquals(0, count("select count(*) from agent_run where action_next_id in (" + noConfig + ", "
+                + defaultWorkload + ")"));
+        // The agent-key work list (MCP) still shows attended work for a person to start.
+        List<Integer> listed = request(new Work<List<Integer>>() {
+            public List<Integer> run(Session session, WebUser webUser) {
+                List<Integer> ids = new ArrayList<Integer>();
+                for (org.openimmunizationsoftware.pt.model.ActionNext a : new EligibleAgentWorkService()
+                        .eligibleWithoutSync(session, webUser, WORKSPACE_ID, "claude-code", today())) {
+                    ids.add(Integer.valueOf(a.getActionNextId()));
+                }
+                return ids;
+            }
+        });
+        assertTrue(listed.containsAll(java.util.Arrays.asList(Integer.valueOf(noConfig),
+                Integer.valueOf(defaultWorkload), Integer.valueOf(unattended))));
+    }
+
     // ------------------------------------------------------------------ failure, retry (AC-69, AC-70)
 
     @Test
-    public void failureLeavesSourceOpenWithOneFailureActionUntilRetry() throws Exception {
+    public void failureIsRecordedOnTheSourceWithRetryAndCreatesNoAction() throws Exception {
         int prep = action(PROJECT_ID, "Prepare daily triage", today().minusDays(1), "claude-code", null);
+        long actionsBefore = count("select count(*) from action_next");
         AgentRunService.Outcome claimed = claim(prep, new Date());
         AgentRunService.Outcome failed = failRun(token(claimed),
                 "Feed fetch failed for https://calendar.example.com/secret/feed.ics?k=abc", new Date());
         assertEquals(200, failed.status);
+        assertNull(failed.body.get("failureActionNextId"));
         assertEquals("R", string("select next_action_status from action_next where action_next_id = " + prep));
         String notes = string("select next_notes from action_next where action_next_id = " + prep);
         assertTrue(notes, notes.startsWith("Original notes"));
         assertTrue(notes, notes.contains("Agent run failed"));
+        assertTrue(notes, notes.contains("Retry"));
         assertFalse("redacted", notes.contains("feed.ics"));
-        assertEquals(1, count("select count(*) from action_next where follows_action_next_id = " + prep
-                + " and next_description like '%agent run failed%' and project_id = " + PROJECT_ID
-                + " and next_action_date = '" + today() + "'"));
+        assertEquals("no new action", actionsBefore, count("select count(*) from action_next"));
         assertEquals(0, count("select count(*) from agent_run where run_status in ('CLAIMED','RUNNING')"));
         // Repeating the report adds nothing.
         failRun(token(claimed), "again", new Date());
-        assertEquals(1, count("select count(*) from action_next where follows_action_next_id = " + prep));
+        assertEquals(actionsBefore, count("select count(*) from action_next"));
         assertFalse("no reclaim before Retry", eligible().contains(Integer.valueOf(prep)));
-        final int failureAction = ((Integer) failed.body.get("failureActionNextId")).intValue();
+        final int source = prep;
+        Map<String, Object> lastRun = request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return runService.describeLastRun(session, webUser, source);
+            }
+        });
+        assertEquals(Boolean.TRUE, lastRun.get("retryable"));
         request(new Work<Integer>() {
             public Integer run(Session session, WebUser webUser) {
-                return Integer.valueOf(runService.retry(session, webUser, WORKSPACE_ID, failureAction, new Date()));
+                return Integer.valueOf(runService.retry(session, webUser, WORKSPACE_ID, source, new Date()));
             }
         });
         assertTrue("Retry makes it eligible", eligible().contains(Integer.valueOf(prep)));
@@ -404,10 +463,12 @@ public class ActionSessionsPersistenceTest {
 
     @Test
     public void successAfterRetryResolvesTheEarlierFailureNotice() throws Exception {
+        // A failure action left by an older version (before failures stayed on the source).
         int prep = action(PROJECT_ID, "Prepare daily triage", today(), "claude-code", null);
         AgentRunService.Outcome first = claim(prep, new Date());
-        AgentRunService.Outcome failed = failRun(token(first), "temporary problem", new Date());
-        final int notice = ((Integer) failed.body.get("failureActionNextId")).intValue();
+        failRun(token(first), "temporary problem", new Date());
+        final int notice = action(PROJECT_ID, "Prepare daily triage - agent run failed, see notes", today(), null, null);
+        exec("update agent_run set failure_action_next_id = " + notice + " where attempt_token = '" + token(first) + "'");
         assertEquals("R", string("select next_action_status from action_next where action_next_id = " + notice));
         request(new Work<Integer>() {
             public Integer run(Session session, WebUser webUser) {
@@ -452,8 +513,10 @@ public class ActionSessionsPersistenceTest {
         assertEquals(409, result.status);
         assertEquals("EXPIRED", string("select run_status from agent_run where attempt_token = '" + token(claimed) + "'"));
         assertEquals("R", string("select next_action_status from action_next where action_next_id = " + prep));
-        assertEquals(1, count("select count(*) from action_next where follows_action_next_id = " + prep
-                + " and next_description like '%agent run expired%'"));
+        assertEquals("no failure action", 0, count("select count(*) from action_next where follows_action_next_id = "
+                + prep));
+        assertTrue(string("select next_notes from action_next where action_next_id = " + prep)
+                .contains("Agent run expired"));
         try {
             complete(token(claimed), new Date(late.getTime() + 1000));
             fail("late write accepted");
@@ -684,8 +747,10 @@ public class ActionSessionsPersistenceTest {
         assertTrue(targetNotes, targetNotes.contains("stopped partway"));
         assertTrue(targetNotes.contains("archived 4 routine messages"));
         assertFalse("redacted", targetNotes.contains("1234567890123"));
-        assertEquals(1, count("select count(*) from action_next where follows_action_next_id = " + prepYesterday
-                + " and project_id = " + PERSONAL_PROJECT_ID));
+        assertEquals("no failure action", 0, count("select count(*) from action_next where follows_action_next_id = "
+                + prepYesterday));
+        assertTrue(string("select next_notes from action_next where action_next_id = " + prepYesterday)
+                .contains("Agent run failed"));
     }
 
     // ------------------------------------------------------------------ bail, park, launches (AC-19..21, AC-28)
