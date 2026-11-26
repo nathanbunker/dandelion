@@ -3,6 +3,7 @@ package org.dandeliondaily.sessions.service;
 import java.time.LocalDate;
 import java.util.Date;
 
+import org.dandeliondaily.shared.service.ActionDescriptionGuide;
 import org.dandeliondaily.shared.service.ActionNotesService;
 import org.hibernate.Session;
 import org.openimmunizationsoftware.pt.doa.ActionSetDao;
@@ -43,7 +44,7 @@ public class SessionActionFactory {
         String text = clip(description, MAX_DESCRIPTION);
         action.setNextDescription(text);
         action.setNextSummary(text);
-        action.setNextTimeEstimate(Integer.valueOf(0));
+        action.setNextTimeEstimate(Integer.valueOf(ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES));
         action.setNextActionStatus(ProjectNextActionStatus.READY);
         action.setNextActionDate(date == null ? null : java.sql.Date.valueOf(date));
         action.setLinkUrl("");

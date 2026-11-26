@@ -14,6 +14,7 @@ import java.util.Set;
 import org.dandeliondaily.dashboard.service.DashboardActionOrdering;
 import org.dandeliondaily.shared.service.ActionCompletionService;
 import org.dandeliondaily.shared.service.ActionCompletionService.CompletionTime;
+import org.dandeliondaily.shared.service.ActionDescriptionGuide;
 import org.dandeliondaily.shared.service.ActionNotesService;
 import org.dandeliondaily.shared.service.LinkedMeetingService;
 import org.hibernate.LockMode;
@@ -53,7 +54,7 @@ public class McpApplyChangesService {
 
     private static final int MAX_CHANGES = 25;
     private static final int MAX_ESTIMATE_MINUTES = 480;
-    private static final int DEFAULT_ESTIMATE_MINUTES = 15;
+    private static final int DEFAULT_ESTIMATE_MINUTES = ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES;
     private static final int MAX_LINK_URL_LENGTH = 1200;
 
     private final ActionCompletionService actionCompletionService = new ActionCompletionService();
@@ -89,6 +90,9 @@ public class McpApplyChangesService {
                 resultItem.put("reason", pc.error);
             } else {
                 resultItem.put("status", "valid");
+                if (!pc.warnings.isEmpty()) {
+                    resultItem.put("warnings", pc.warnings);
+                }
             }
             results.add(resultItem);
         }
@@ -321,6 +325,8 @@ public class McpApplyChangesService {
         }
         pc.project = project;
         pc.newDescription = item.get("description").asText().trim();
+        pc.warnings.addAll(ActionDescriptionGuide.warnings("The description", pc.newDescription,
+                project.getProjectName()));
         pc.newActionType = actionType;
         pc.newScheduledDate = parseNullableDate(item, "scheduledDate", pc);
         if (pc.error != null) {
@@ -528,6 +534,8 @@ public class McpApplyChangesService {
                 return;
             }
             spec.description = newActionNode.get("description").asText().trim();
+            pc.warnings.addAll(ActionDescriptionGuide.warnings("New action " + (specs.size() + 1),
+                    spec.description, projectName(session, pc.action)));
             String type = newActionNode.hasNonNull("nextActionType") ? newActionNode.get("nextActionType").asText()
                     : pc.action.getNextActionType();
             if (!isValidActionType(type)) {
@@ -650,6 +658,9 @@ public class McpApplyChangesService {
                 return;
             }
             pc.followUp = followUp;
+            for (String warning : followUp.warnings) {
+                pc.warnings.add("followUp: " + warning);
+            }
         }
     }
 
@@ -1116,6 +1127,14 @@ public class McpApplyChangesService {
                 || ProjectNextActionType.OVERDUE_TO.equals(value);
     }
 
+    private static String projectName(Session session, ActionNext action) {
+        if (action == null) {
+            return null;
+        }
+        Project project = (Project) session.get(Project.class, Integer.valueOf(action.getProjectId()));
+        return project == null ? null : project.getProjectName();
+    }
+
     private int clampEstimate(int value) {
         if (value < 0) {
             return 0;
@@ -1280,6 +1299,8 @@ public class McpApplyChangesService {
         String actionType;
         boolean hasEstimate;
         Integer estimateMinutes;
+        /** Advice on descriptions of new actions; returned with the result, never a rejection. */
+        final List<String> warnings = new ArrayList<String>();
         boolean hasNotes;
         String notes;
         boolean hasAddNote;

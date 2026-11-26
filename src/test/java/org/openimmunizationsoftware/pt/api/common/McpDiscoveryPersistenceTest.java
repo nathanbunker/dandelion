@@ -188,6 +188,17 @@ public class McpDiscoveryPersistenceTest {
                 session.get(org.openimmunizationsoftware.pt.model.ActionNext.class,
                         ((Number) results.get(1).get("createdActionNextId")).intValue());
         assertNotEquals(a.getActionSet().getActionSetId(), b.getActionSet().getActionSetId());
+        assertEquals("no estimate given: the default", Integer.valueOf(20), a.getNextTimeEstimate());
+        assertEquals("a short description gets no warnings", null, results.get(0).get("warnings"));
+        ObjectNode wordy = first.deepCopy().put("description",
+                "Repository test: propose, then (after approval) set up the folders");
+        java.util.Map<String, Object> warned = writes.applyChanges(session, 1, owner, "test",
+                java.util.Arrays.asList((com.fasterxml.jackson.databind.JsonNode) wordy));
+        assertEquals(true, warned.get("applied"));
+        @SuppressWarnings("unchecked")
+        java.util.List<String> warnings = (java.util.List<String>) ((java.util.List<java.util.Map<String, Object>>)
+                warned.get("results")).get(0).get("warnings");
+        assertEquals(String.valueOf(warnings), 2, warnings.size());
         ObjectNode split = mapper.createObjectNode().put("type", "split_action").put("actionNextId", a.getActionNextId())
                 .put("asOf", McpActionContextSupport.toIso(a.getNextChangeDate()));
         split.putArray("newActions").addObject().put("description", "Independent meeting split one")

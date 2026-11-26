@@ -12,6 +12,7 @@ import java.util.Set;
 
 import org.dandeliondaily.mcp.service.McpActionContextSupport;
 import org.dandeliondaily.shared.service.ActionCompletionService;
+import org.dandeliondaily.shared.service.ActionDescriptionGuide;
 import org.dandeliondaily.shared.service.ActionNotesService;
 import org.dandeliondaily.shared.service.SharedActionSiblings;
 import org.hibernate.Query;
@@ -46,6 +47,7 @@ public class CloseOutService {
     public static final String OP_MERGE = "merge";
     public static final int MAX_SUCCESSORS = 10;
     public static final int MAX_CHANGES = 50;
+    public static final int MAX_ESTIMATE_MINUTES = 480;
 
     private final ActionCompletionService completionService = new ActionCompletionService();
     private final ActionNotesService notesService = new ActionNotesService();
@@ -70,6 +72,13 @@ public class CloseOutService {
         public LocalDate scheduledDate;
         public String notes;
         public String actionType;
+        /** The person's attention time; null means the default (ActionDescriptionGuide). */
+        public Integer estimateMinutes;
+
+        public int estimateOrDefault() {
+            return estimateMinutes == null ? ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES
+                    : estimateMinutes.intValue();
+        }
     }
 
     public static class ChangeSpec {
@@ -122,6 +131,8 @@ public class CloseOutService {
         public String afterDescription;
         public String afterDate;
         public String afterStatus;
+        /** New next actions only: the estimate it will get. */
+        public Integer afterEstimateMinutes;
         /** Completion and outcome (completed row) or the brief (new next action). */
         public String detail;
     }
@@ -129,6 +140,8 @@ public class CloseOutService {
     public static class Plan {
         public final List<Row> rows = new ArrayList<Row>();
         public final List<String> errors = new ArrayList<String>();
+        /** Advice the person should see before confirming (long descriptions, project-name prefixes). */
+        public final List<String> warnings = new ArrayList<String>();
         ActionNext closed;
         final List<ActionNext> changeActions = new ArrayList<ActionNext>();
         final List<ActionNext> survivors = new ArrayList<ActionNext>();
@@ -250,6 +263,11 @@ public class CloseOutService {
             if (successor.notes != null && notesService.lengthError(successor.notes) != null) {
                 plan.errors.add("A next action's notes are limited to 20,000 characters.");
             }
+            if (successor.estimateMinutes != null && (successor.estimateMinutes.intValue() < 0
+                    || successor.estimateMinutes.intValue() > MAX_ESTIMATE_MINUTES)) {
+                plan.errors.add("A next action's estimate must be between 0 and " + MAX_ESTIMATE_MINUTES
+                        + " minutes.");
+            }
             if (successor.actionType != null && !isActionType(successor.actionType)) {
                 plan.errors.add("Unknown action type \"" + successor.actionType + "\".");
             }
@@ -302,6 +320,10 @@ public class CloseOutService {
                         plan.errors.add("Rewrite of #" + action.getActionNextId() + " needs the new text.");
                     } else {
                         row.afterDescription = change.description.trim();
+                        if (twin.getActionNextId() == action.getActionNextId()) {
+                            plan.warnings.addAll(ActionDescriptionGuide.warnings("Rewrite of #"
+                                    + action.getActionNextId(), row.afterDescription, row.projectName));
+                        }
                     }
                 } else if (OP_RESCHEDULE.equals(op)) {
                     if (change.scheduledDate == null) {
@@ -350,6 +372,11 @@ public class CloseOutService {
                     Row row = row(session, webUser, twin, "merge survivor"
                             + (twin.getActionNextId() == survivor.getActionNextId() ? "" : " (linked twin)"));
                     row.afterDescription = combined(change, survivor);
+                    if (twin.getActionNextId() == survivor.getActionNextId()
+                            && change.combinedDescription != null) {
+                        plan.warnings.addAll(ActionDescriptionGuide.warnings("Merged text for #"
+                                + survivor.getActionNextId(), row.afterDescription, row.projectName));
+                    }
                     plan.rows.add(row);
                 }
             }
@@ -374,13 +401,18 @@ public class CloseOutService {
         }
 
         Project project = SessionAccess.project(session, closed);
+        int successorNumber = 0;
         for (SuccessorSpec successor : successors) {
+            successorNumber++;
             Row row = new Row();
             row.role = "new next action";
             row.projectName = project == null ? "" : project.getProjectName();
             row.afterDescription = successor.description == null ? "" : successor.description.trim();
             row.afterDate = successor.scheduledDate == null ? null : successor.scheduledDate.toString();
             row.afterStatus = ProjectNextActionStatus.READY.getId();
+            row.afterEstimateMinutes = Integer.valueOf(successor.estimateOrDefault());
+            plan.warnings.addAll(ActionDescriptionGuide.warnings(successors.size() == 1 ? "The next action"
+                    : "Next action " + successorNumber, row.afterDescription, row.projectName));
             row.detail = successor.notes == null || successor.notes.trim().length() == 0 ? null
                     : "Brief: " + successor.notes.trim();
             plan.rows.add(row);
@@ -605,7 +637,7 @@ public class CloseOutService {
         String text = spec.description.trim();
         action.setNextDescription(text);
         action.setNextSummary(text);
-        action.setNextTimeEstimate(Integer.valueOf(0));
+        action.setNextTimeEstimate(Integer.valueOf(spec.estimateOrDefault()));
         action.setNextActionStatus(ProjectNextActionStatus.READY);
         action.setNextActionDate(spec.scheduledDate == null ? null : java.sql.Date.valueOf(spec.scheduledDate));
         action.setLinkUrl("");
@@ -664,6 +696,9 @@ public class CloseOutService {
         after.put("description", row.afterDescription);
         after.put("scheduledDate", row.afterDate);
         after.put("status", row.afterStatus);
+        if (row.afterEstimateMinutes != null) {
+            after.put("estimateMinutes", row.afterEstimateMinutes);
+        }
         map.put("before", row.actionNextId == 0 ? null : before);
         if (row.detail != null) {
             map.put("detail", row.detail);

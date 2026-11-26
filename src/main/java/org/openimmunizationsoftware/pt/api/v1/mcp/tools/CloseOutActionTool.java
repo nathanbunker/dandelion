@@ -5,6 +5,7 @@ import java.util.Map;
 import org.dandeliondaily.mcp.service.McpActionContextSupport;
 import org.dandeliondaily.mcp.service.McpWebUserSupport;
 import org.dandeliondaily.personal.service.PersonalUserSupport;
+import org.dandeliondaily.shared.service.ActionDescriptionGuide;
 import org.dandeliondaily.sessions.service.CloseOutJson;
 import org.dandeliondaily.sessions.service.CloseOutService;
 import org.dandeliondaily.sessions.service.SessionException;
@@ -44,26 +45,34 @@ public class CloseOutActionTool implements McpTool {
                 + "they confirm, call again with mode=apply and the same fields plus confirmRows. Apply is one "
                 + "transaction: if any listed row changed since the preview, nothing is applied. Template roots "
                 + "and template-generated actions other than the one being closed are read-only here. "
-                + "durationMinutes is optional and normally omitted (agents record no time).";
+                + "durationMinutes is optional and normally omitted (agents record no time). "
+                + "Writing a next action (successors[].description, a rewrite's description, a merge's "
+                + "combinedDescription): " + ActionDescriptionGuide.DESCRIPTION_HINT + " Always give each successor "
+                + "an estimateMinutes (default " + ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES + " when omitted): "
+                + "the person's attention time, separate from durationMinutes. The preview returns warnings for "
+                + "descriptions over " + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with "
+                + "the project name; fix them or show them to the person before applying.";
     }
 
     @Override
     public Map<String, Object> getInputSchema() {
         Map<String, Object> successor = McpSchema.object(McpSchema.properties(
-                "description", McpSchema.string("What the next action is."),
+                "description", McpSchema.string(ActionDescriptionGuide.DESCRIPTION_HINT),
                 "scheduledDate", McpSchema.string("yyyy-MM-dd, today or later; omit for undated."),
                 "notes", McpSchema.string("The brief for whoever does it."),
-                "nextActionType", McpSchema.string("Optional action type, default WILL.")), "description");
+                "nextActionType", McpSchema.string("Optional action type, default WILL."),
+                "estimateMinutes", McpSchema.integer(ActionDescriptionGuide.ESTIMATE_HINT)), "description");
         Map<String, Object> change = McpSchema.object(McpSchema.properties(
                 "actionNextId", McpSchema.integer("Another open action on the same project."),
                 "asOf", McpSchema.string("Its asOf from the last read."),
                 "op", McpSchema.stringEnum("The change.", "rewrite", "reschedule", "cancel", "merge"),
-                "description", McpSchema.string("rewrite: the new text."),
+                "description", McpSchema.string("rewrite: the new text. " + ActionDescriptionGuide.DESCRIPTION_HINT),
                 "scheduledDate", McpSchema.string("reschedule: yyyy-MM-dd."),
                 "reason", McpSchema.string("cancel: optional reason."),
                 "survivorActionNextId", McpSchema.integer("merge: the open action that absorbs this one."),
                 "survivorAsOf", McpSchema.string("merge: the survivor's asOf."),
-                "combinedDescription", McpSchema.string("merge: the survivor's new text.")), "actionNextId", "asOf",
+                "combinedDescription", McpSchema.string("merge: the survivor's new text. "
+                        + ActionDescriptionGuide.DESCRIPTION_HINT)), "actionNextId", "asOf",
                 "op");
         Map<String, Object> rowRef = McpSchema.object(McpSchema.properties(
                 "actionNextId", McpSchema.integer("A row id from the preview."),

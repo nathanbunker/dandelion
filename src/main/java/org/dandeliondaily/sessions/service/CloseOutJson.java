@@ -20,7 +20,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *
  * <pre>
  * { "asOf": "...", "completionDescription": "...", "outcomeNote": "...",
- *   "successors": [ {"description": "...", "scheduledDate": "2026-11-24", "notes": "...", "nextActionType": "WILL"} ],
+ *   "successors": [ {"description": "...", "scheduledDate": "2026-11-24", "notes": "...", "nextActionType": "WILL",
+ *                    "estimateMinutes": 20} ],
  *   "noSuccessor": false,
  *   "changes": [ {"actionNextId": 1, "asOf": "...", "op": "rewrite|reschedule|cancel|merge",
  *                 "description": "...", "scheduledDate": "...", "reason": "...",
@@ -35,7 +36,7 @@ public final class CloseOutJson {
             "completionDescription", "outcomeNote", "durationMinutes", "successors", "noSuccessor", "changes",
             "confirmRows", "mode"));
     private static final Set<String> SUCCESSOR = new HashSet<String>(Arrays.asList("description", "scheduledDate",
-            "notes", "nextActionType"));
+            "notes", "nextActionType", "estimateMinutes"));
     private static final Set<String> CHANGE = new HashSet<String>(Arrays.asList("actionNextId", "asOf", "op",
             "description", "scheduledDate", "reason", "survivorActionNextId", "survivorAsOf",
             "combinedDescription"));
@@ -84,6 +85,12 @@ public final class CloseOutJson {
                 spec.scheduledDate = date(item, "scheduledDate");
                 spec.notes = text(item, "notes");
                 spec.actionType = text(item, "nextActionType");
+                if (item.hasNonNull("estimateMinutes")) {
+                    if (!item.get("estimateMinutes").canConvertToInt()) {
+                        throw SessionException.bad("\"estimateMinutes\" must be a whole number of minutes.");
+                    }
+                    spec.estimateMinutes = Integer.valueOf(item.get("estimateMinutes").asInt());
+                }
                 request.successors.add(spec);
             }
         }
@@ -127,6 +134,7 @@ public final class CloseOutJson {
         Map<String, Object> map = new LinkedHashMap<String, Object>();
         map.put("ok", Boolean.valueOf(plan.isOk()));
         map.put("errors", plan.errors);
+        map.put("warnings", plan.warnings);
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         List<Map<String, Object>> confirm = new ArrayList<Map<String, Object>>();
         for (CloseOutService.Row row : plan.rows) {
@@ -140,7 +148,8 @@ public final class CloseOutJson {
         }
         map.put("rows", rows);
         map.put("confirmRows", confirm);
-        map.put("message", plan.isOk() ? "Nothing has been changed yet. Show these rows to the person; "
+        map.put("message", plan.isOk() ? "Nothing has been changed yet. Show these rows to the person, "
+                + "with any warnings (fix them first if you can); "
                 + "after they confirm, apply with the same request plus \"confirmRows\"." : "Fix the errors and preview again.");
         return map;
     }

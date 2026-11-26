@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.dandeliondaily.mcp.service.McpApplyChangesService;
 import org.dandeliondaily.mcp.service.McpWebUserSupport;
+import org.dandeliondaily.shared.service.ActionDescriptionGuide;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpArgs;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpSchema;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpTool;
@@ -53,7 +54,12 @@ public class ApplyChangesTool implements McpTool {
                 + "- create_action: {type, projectId | projectRef, description, nextActionType?, scheduledDate?, "
                 + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, performedBy?}. projectRef must name an earlier "
                 + "create_project in this batch. Each independent action gets its own STANDARD action set "
-                + "so completed work can be attributed; batch atomicity does not group unrelated actions.\n"
+                + "so completed work can be attributed; batch atomicity does not group unrelated actions. "
+                + "Writing the description (create_action, followUp, split_action newActions): "
+                + ActionDescriptionGuide.DESCRIPTION_HINT + " estimateMinutes defaults to "
+                + ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES + " when omitted; it is the person's attention "
+                + "time, not elapsed or agent time. The result carries \"warnings\" for descriptions over "
+                + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with the project name.\n"
                 + "- update_action: {type, actionNextId, asOf, description?, nextActionType?, estimateMinutes?, "
                 + "notes?, addNote?, linkUrl?, performedBy?, projectId?, projectRef?}. Only fields present are changed; projectId or "
                 + "projectRef moves an open, non-template, non-shared action to an open private project. Its "
@@ -132,7 +138,8 @@ public class ApplyChangesTool implements McpTool {
                                 "For create_project: allow a name already used by an open visible project."),
                         "projectHandle", McpSchema.string(
                                 "For create_project: optional project handle; defaults to a handle from name."),
-                        "description", McpSchema.string("Action description."),
+                        "description", McpSchema.string("Action description. For a new action: "
+                                + ActionDescriptionGuide.DESCRIPTION_HINT),
                         "nextActionType", McpSchema.stringEnum(null,
                                 ProjectNextActionType.WILL, ProjectNextActionType.WILL_CONTACT,
                                 ProjectNextActionType.WILL_MEET, ProjectNextActionType.WILL_REVIEW,
@@ -143,7 +150,7 @@ public class ApplyChangesTool implements McpTool {
                         "scheduledDate", McpSchema.string("yyyy-MM-dd, or null to clear."),
                         "deadlineDate", McpSchema.string("yyyy-MM-dd, or null to clear."),
                         "targetDate", McpSchema.string("yyyy-MM-dd, or null to clear."),
-                        "estimateMinutes", McpSchema.integer("0-480."),
+                        "estimateMinutes", McpSchema.integer(ActionDescriptionGuide.ESTIMATE_HINT),
                         "notes", McpSchema.string("The action's notes as one plain-text value, stored as sent "
                                 + "(at most 20,000 characters). On create_action, the initial notes; on "
                                 + "update_action, replaces the whole text (\"\" or null clears it)."),
@@ -173,12 +180,12 @@ public class ApplyChangesTool implements McpTool {
                                         + "links. Plain text, at most 20,000 characters. Used by the daily and "
                                         + "weekly reports."),
                         "followUp", McpSchema.object(McpSchema.properties(
-                                "description", McpSchema.string("The next action, e.g. \"review the PR with Chris\"."),
+                                "description", McpSchema.string(ActionDescriptionGuide.DESCRIPTION_HINT),
                                 "nextActionType", McpSchema.string("Defaults to W (will)."),
                                 "scheduledDate", McpSchema.string("yyyy-MM-dd."),
                                 "deadlineDate", McpSchema.string("yyyy-MM-dd."),
                                 "targetDate", McpSchema.string("yyyy-MM-dd."),
-                                "estimateMinutes", McpSchema.integer(null),
+                                "estimateMinutes", McpSchema.integer(ActionDescriptionGuide.ESTIMATE_HINT),
                                 "notes", McpSchema.string("The handoff: what to know or do first when picking "
                                         + "this up."),
                                 "linkUrl", McpSchema.string(null)), "description"),

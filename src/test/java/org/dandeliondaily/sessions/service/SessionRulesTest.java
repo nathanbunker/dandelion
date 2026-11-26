@@ -242,6 +242,29 @@ public class SessionRulesTest {
     }
 
     @Test
+    public void closeOutSuccessorTakesAnEstimateAndDefaultsTo20() {
+        CloseOutService.Request request = CloseOutJson.parse("{\"completionDescription\":\"x\",\"successors\":["
+                + "{\"description\":\"Review proposal\",\"estimateMinutes\":30},{\"description\":\"Call Kim\"}]}",
+                4, false, false);
+        assertEquals(Integer.valueOf(30), request.successors.get(0).estimateMinutes);
+        assertEquals(30, request.successors.get(0).estimateOrDefault());
+        assertNull(request.successors.get(1).estimateMinutes);
+        assertEquals(20, request.successors.get(1).estimateOrDefault());
+    }
+
+    @Test
+    public void descriptionGuideWarnsOnLengthAndProjectPrefixOnly() {
+        assertTrue(org.dandeliondaily.shared.service.ActionDescriptionGuide
+                .warnings("x", "Review Topic Space proposal", "Funding Diversification").isEmpty());
+        assertEquals(2, org.dandeliondaily.shared.service.ActionDescriptionGuide.warnings("x",
+                "Funding Diversification: propose, then set up _process", "Funding Diversification").size());
+        assertEquals(1, org.dandeliondaily.shared.service.ActionDescriptionGuide.warnings("x",
+                "AIRA: call Kim", "aira").size());
+        assertTrue("a word that only begins with the name is not a prefix", org.dandeliondaily.shared.service
+                .ActionDescriptionGuide.warnings("x", "Airplane tickets", "Air").isEmpty());
+    }
+
+    @Test
     public void agentModelNamesCannotBecomeFlags() {
         assertEquals("opus", AgentCatalogService.validateModel(" opus "));
         assertEquals("claude-opus-5-5[1m]", AgentCatalogService.validateModel("claude-opus-5-5[1m]"));

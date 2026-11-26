@@ -1034,9 +1034,38 @@ public class ActionSessionsPersistenceTest {
                 ? ((Integer) ((List<?>) result.get("successorActionNextIds")).get(0)).intValue() : 0;
         assertEquals(String.valueOf(closed), string("select follows_action_next_id from action_next where action_next_id = " + successor));
         assertEquals("C", string("select next_action_status from action_next where action_next_id = " + closed));
+        assertEquals("no estimate given: the default", "20",
+                string("select next_time_estimate from action_next where action_next_id = " + successor));
         assertEquals("Drafted the plan", string("select action_description from action_taken where action_set_id = "
                 + "(select action_set_id from action_next where action_next_id = " + closed + ") and action_note = 'Sections 1-3 done'"));
         assertEquals(0, count("select count(*) from bill_entry"));
+    }
+
+    @Test
+    public void successorEstimateIsKeptAndLongOrPrefixedDescriptionsWarn() throws Exception {
+        int closed = action(PROJECT_ID, "draft plan", today(), null, null);
+        CloseOutService.Request request = closeOut(closed);
+        request.successors.get(0).estimateMinutes = Integer.valueOf(45);
+        CloseOutService.SuccessorSpec wordy = new CloseOutService.SuccessorSpec();
+        wordy.description = "[AS-FIXTURE] Work Hygiene: propose, then (after approval) set up the folders";
+        request.successors.add(wordy);
+        CloseOutService.Plan plan = preview(request);
+        assertTrue(plan.errors.toString(), plan.isOk());
+        assertEquals(plan.warnings.toString(), 2, plan.warnings.size());
+        assertTrue(plan.warnings.get(0).startsWith("Next action 2 is 76 characters"));
+        assertTrue(plan.warnings.get(1).contains("starts with the project name"));
+        Map<String, Object> wordyRow = CloseOutService.rowMap(plan.rows.get(plan.rows.size() - 1));
+        assertEquals(Integer.valueOf(20), ((Map<?, ?>) wordyRow.get("after")).get("estimateMinutes"));
+        confirm(request, plan);
+        Map<String, Object> result = apply(request, null);
+        List<?> ids = (List<?>) result.get("successorActionNextIds");
+        assertEquals("45", string("select next_time_estimate from action_next where action_next_id = " + ids.get(0)));
+        assertEquals("20", string("select next_time_estimate from action_next where action_next_id = " + ids.get(1)));
+
+        int other = action(PROJECT_ID, "another", today(), null, null);
+        CloseOutService.Request bad = closeOut(other);
+        bad.successors.get(0).estimateMinutes = Integer.valueOf(481);
+        assertFalse(preview(bad).isOk());
     }
 
     @Test
