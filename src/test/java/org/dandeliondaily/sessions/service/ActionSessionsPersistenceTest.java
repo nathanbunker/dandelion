@@ -897,6 +897,56 @@ public class ActionSessionsPersistenceTest {
         }
     }
 
+    /**
+     * A shared action's private copy opens the linked topic project's folder, but only while the
+     * user is an active member of the topic's workspace; the launch stays on the private copy.
+     */
+    @Test
+    public void sharedActionOpensTheLinkedTopicFolderForMembersOnly() throws Exception {
+        final int topicWorkspaceId = WORKSPACE_ID + 1;
+        final int topicProjectId = 900013;
+        exec("insert into workspace (workspace_id, workspace_name, workspace_type, created_by_web_user_id, workspace_status, created_date)"
+                + " values (" + topicWorkspaceId + ", '[AS-FIXTURE] topics', 'PATCH', " + USER_ID + ", 'ACTIVE', now())",
+                "insert into project (project_id, project_name, web_user_id, workspace_id, bill_code) values ("
+                        + topicProjectId + ", '[AS-FIXTURE] Nigeria', " + USER_ID + ", " + topicWorkspaceId + ", null)",
+                "insert into project_folder (project_id, folder_role, primary_project_id, root_key, relative_path, sort_order) values ("
+                        + topicProjectId + ", 'PRIMARY', " + topicProjectId + ", 'dev', 'as-fixtures/work-hygiene/nigeria', 0)",
+                "insert into action_set (action_set_id, action_set_type, created_by_web_user_id, created_date) values (900001, 'H', "
+                        + USER_ID + ", now())");
+        final int privateCopy = action(PROJECT_ID, "read the Nigeria email", today(), null, null, null, Integer.valueOf(900001));
+        int topicCopy = action(topicProjectId, "read the Nigeria email", today(), null, null, null, Integer.valueOf(900001));
+        exec("update action_next set workspace_id = " + topicWorkspaceId + " where action_next_id = " + topicCopy);
+
+        // Not a member of the topic workspace: the private project's own folder.
+        assertEquals("as-fixtures/work-hygiene", redeemedPath(privateCopy));
+
+        exec("insert into workspace_member (workspace_id, web_user_id, member_role, membership_status, created_date) values ("
+                + topicWorkspaceId + ", " + USER_ID + ", 'MEMBER', 'ACTIVE', now())");
+        assertEquals("as-fixtures/work-hygiene/nigeria", redeemedPath(privateCopy));
+        assertEquals(privateCopy, count("select action_next_id from action_launch order by launch_id desc limit 1"));
+    }
+
+    /** Issues and redeems a terminal launch for the action and returns the folder path it opened. */
+    @SuppressWarnings("unchecked")
+    private String redeemedPath(final int actionId) {
+        final String[] uri = new String[1];
+        request(new Work<Object>() {
+            public Object run(Session session, WebUser webUser) {
+                uri[0] = launchService.issue(session, webUser, WORKSPACE_ID, actionId, "terminal", null, null, "local",
+                        new Date()).uri;
+                return null;
+            }
+        });
+        final String nonce = uri[0].substring(uri[0].indexOf("&n=") + 3);
+        Map<String, Object> redeemed = request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return launchService.redeem(session, webUser, WORKSPACE_ID, CLIENT_ID, nonce, "terminal", actionId, null,
+                        "local", "test", new Date());
+            }
+        });
+        return (String) ((Map<String, Object>) redeemed.get("folder")).get("path");
+    }
+
     // ------------------------------------------------------------------ close-out (AC-33..40)
 
     @Test

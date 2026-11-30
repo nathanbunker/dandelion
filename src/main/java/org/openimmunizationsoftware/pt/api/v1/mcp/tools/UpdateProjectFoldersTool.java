@@ -7,6 +7,7 @@ import java.util.Map;
 import org.dandeliondaily.mcp.service.McpProjectAccess;
 import org.dandeliondaily.mcp.service.McpWebUserSupport;
 import org.dandeliondaily.sessions.service.ProjectFolderService;
+import org.openimmunizationsoftware.pt.WorkspaceRegistry;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpArgs;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpSchema;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpTool;
@@ -33,7 +34,9 @@ public class UpdateProjectFoldersTool implements McpTool {
                 + "list of labeled related folders. Each folder is a known root plus a relative path: brain:, "
                 + "dropbox:, dev: or aira: (e.g. brain:projects/work-hygiene). Absolute paths, drive letters, \"..\" and "
                 + "unknown roots are rejected. An empty primaryFolder removes it. get_project_context returns the "
-                + "current folders.";
+                + "current folders. Works on projects in this workspace and on shared-workspace projects (e.g. synced "
+                + "topics) in a workspace the user owns or administers; a shared action launched from a private project "
+                + "opens its linked topic project's primary folder.";
     }
 
     @Override
@@ -54,8 +57,14 @@ public class UpdateProjectFoldersTool implements McpTool {
         WebUser webUser = McpWebUserSupport.requireWebUser(context.getSession(), context.getUsername());
         Project project = McpProjectAccess.requireReadable(context.getSession(), context.getWorkspaceId(), webUser,
                 projectId);
-        if (project.getWorkspaceId().intValue() != context.getWorkspaceId()) {
-            throw new McpToolException("forbidden", "Folders can only be set on projects in this workspace.");
+        // A shared (patch) workspace project, such as a synced InteropHub topic, can't be opened in the
+        // project editor, so its folders are set here, by an owner or admin of that workspace: the
+        // folder is what every member's Folder/Terminal/Start opens.
+        if (project.getWorkspaceId().intValue() != context.getWorkspaceId()
+                && !WorkspaceRegistry.canAdministerWorkspace(context.getSession(), project.getWorkspaceId().intValue(),
+                        webUser.getWebUserId())) {
+            throw new McpToolException("forbidden",
+                    "Folders can only be set on projects in this workspace, or in a shared workspace you administer.");
         }
         List<ProjectFolderService.RelatedInput> inputs = new ArrayList<ProjectFolderService.RelatedInput>();
         for (JsonNode item : McpArgs.optNodeList(arguments, "relatedFolders")) {

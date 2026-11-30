@@ -92,7 +92,6 @@ public class FocusedActionServlet extends ClientServlet {
     private final AgentRunService agentRunService = new AgentRunService();
     private final AgentCatalogService agentCatalogService = new AgentCatalogService();
     private final ActionSessionService actionSessionService = new ActionSessionService();
-    private final ProjectFolderService projectFolderService = new ProjectFolderService();
 
     protected void processRequest(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -504,16 +503,16 @@ public class FocusedActionServlet extends ClientServlet {
         Session dataSession = appReq.getDataSession();
         FocusLauncherRenderer.LauncherData data = new FocusLauncherRenderer.LauncherData();
         data.actionNextId = action.getActionNextId();
-        for (org.openimmunizationsoftware.pt.model.ProjectFolder folder : projectFolderService.list(dataSession,
-                action.getProjectId())) {
-            String spec = ProjectFolderService.spec(folder);
-            if (ProjectFolderService.ROLE_PRIMARY.equals(folder.getFolderRole())) {
-                data.hasPrimaryFolder = true;
-                data.primaryFolderLabel = spec;
-            } else {
-                data.relatedFolders.add(new String[] { String.valueOf(folder.getProjectFolderId()),
-                        folder.getLabel() == null ? spec : folder.getLabel() + " (" + spec + ")" });
-            }
+        // Same resolution as the launch: a shared action may open a linked project's folder.
+        org.dandeliondaily.sessions.service.ActionFolders folders =
+                org.dandeliondaily.sessions.service.ActionFolders.resolve(dataSession, appReq.getWebUser(), action);
+        if (folders.primary() != null) {
+            data.hasPrimaryFolder = true;
+            data.primaryFolderLabel = ProjectFolderService.spec(folders.primary().folder);
+        }
+        for (org.dandeliondaily.sessions.service.ActionFolders.Entry entry : folders.others()) {
+            data.relatedFolders.add(new String[] { String.valueOf(entry.folder.getProjectFolderId()),
+                    entry.menuLabel() });
         }
         data.defaultAgentKey = agentCatalogService.defaultAgent(dataSession, appReq.getWebUser());
         for (org.openimmunizationsoftware.pt.model.Agent agent : agentCatalogService.listActive(dataSession)) {

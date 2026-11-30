@@ -18,7 +18,6 @@ import org.openimmunizationsoftware.pt.model.ActionLaunch;
 import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.ActionSession;
 import org.openimmunizationsoftware.pt.model.Agent;
-import org.openimmunizationsoftware.pt.model.Project;
 import org.openimmunizationsoftware.pt.model.ProjectFolder;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
@@ -61,7 +60,6 @@ public class LaunchService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final ProjectFolderService folderService = new ProjectFolderService();
     private final AgentCatalogService agentCatalog = new AgentCatalogService();
     private final ActionSessionService sessionService = new ActionSessionService();
 
@@ -168,8 +166,6 @@ public class LaunchService {
     private Resolved resolve(Session session, WebUser webUser, ActionNext action, String verb, String agentKey,
             Integer folderId) {
         Resolved resolved = new Resolved();
-        Project project = SessionAccess.project(session, action);
-        int projectId = project == null ? 0 : project.getProjectId();
         if (VERB_RESUME.equals(verb)) {
             ActionSession link = sessionService.find(session, action.getActionNextId());
             if (link == null) {
@@ -189,15 +185,17 @@ public class LaunchService {
             resolved.resumeLink = link;
             return resolved;
         }
+        // The action's own folders plus those of the projects a shared action links it to.
+        ActionFolders folders = ActionFolders.resolve(session, webUser, action);
         if (VERB_FOLDER.equals(verb) && folderId != null) {
-            ProjectFolder folder = (ProjectFolder) session.get(ProjectFolder.class, folderId);
-            if (folder == null || folder.getProjectId() != projectId) {
+            ActionFolders.Entry entry = folders.find(folderId.intValue());
+            if (entry == null) {
                 throw SessionException.notFound("Folder");
             }
-            resolved.folder = folder;
+            resolved.folder = entry.folder;
             return resolved;
         }
-        ProjectFolder primary = projectId == 0 ? null : folderService.primary(session, projectId);
+        ProjectFolder primary = folders.primary() == null ? null : folders.primary().folder;
         if (primary == null) {
             throw SessionException.conflict("no_folder", "This project has no primary folder. Set one on the project.");
         }
