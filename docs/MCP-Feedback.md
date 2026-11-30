@@ -410,8 +410,8 @@ double submit in the create or "add note" flow. 796172 was removed through the M
 
 ### I-13: Read and set a personal action's part of the day (`timeSlot`) through the MCP
 
-**Status:** Fix implemented 2026-11-30 in version 5.18.5, tested locally, not yet deployed
-(goes out with the next regular release).
+**Status:** Fix implemented 2026-11-30 in version 5.18.5; deployed to production
+2026-11-30 with 5.19.0 (afternoon update below). Not yet verified through the production MCP.
 **Raised:** 2026-11-29 (Nathan, Dandelion action 798557)
 
 Personal actions have a part of the day (WAKE, MORNING, AFTERNOON, EVENING). Only MORNING
