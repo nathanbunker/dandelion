@@ -52,8 +52,8 @@ public class ApplyChangesTool implements McpTool {
                 + "project unless allowDuplicate is true, and refs/handles/names must be unambiguous in the batch. "
                 + "A later create_action or update_action may use projectRef instead of projectId.\n"
                 + "- create_action: {type, projectId | projectRef, description, nextActionType?, scheduledDate?, "
-                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, performedBy?}. projectRef must name an earlier "
-                + "create_project in this batch. Each independent action gets its own STANDARD action set "
+                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, performedBy?, timeSlot?}. projectRef must name an earlier "
+                + "create_project in this batch. " + TIME_SLOT_HINT + " Each independent action gets its own STANDARD action set "
                 + "so completed work can be attributed; batch atomicity does not group unrelated actions. "
                 + "Writing the description (create_action, followUp, split_action newActions): "
                 + ActionDescriptionGuide.DESCRIPTION_HINT + " estimateMinutes defaults to "
@@ -61,7 +61,7 @@ public class ApplyChangesTool implements McpTool {
                 + "time, not elapsed or agent time. The result carries \"warnings\" for descriptions over "
                 + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with the project name.\n"
                 + "- update_action: {type, actionNextId, asOf, description?, nextActionType?, estimateMinutes?, "
-                + "notes?, addNote?, linkUrl?, performedBy?, projectId?, projectRef?}. Only fields present are changed; projectId or "
+                + "notes?, addNote?, linkUrl?, performedBy?, timeSlot?, projectId?, projectRef?}. Only fields present are changed; projectId or "
                 + "projectRef moves an open, non-template, non-shared action to an open private project. Its "
                 + "linked meeting follows the action; recorded time stays billed to its original project. Moves "
                 + "are rejected while its current entry may be a running timer or if another action change in "
@@ -69,18 +69,21 @@ public class ApplyChangesTool implements McpTool {
                 + "exactly as sent: notes replaces the whole text (\"\" or null clears it) and addNote appends "
                 + "a line to the end; send one or the other, not both. Notes on a linked-project action are "
                 + "shared by its twin on the other project, so either changes both. linkUrl \"\" or null "
-                + "clears the link. An update that only sets linkUrl, notes and/or addNote is also allowed on a "
+                + "clears the link; timeSlot null clears the part of the day. An update that only sets linkUrl, "
+                + "notes, addNote and/or timeSlot is also allowed on a "
                 + "template-generated instance (it changes only that occurrence, not the template).\n"
                 + "- reschedule_action: {type, actionNextId, asOf, scheduledDate?, deadlineDate?, targetDate?} "
                 + "(yyyy-MM-dd, or null to clear a date). At least one date field required.\n"
                 + "- split_action: {type, actionNextId, asOf, newActions: [{description, nextActionType?, "
-                + "scheduledDate?, estimateMinutes?, linkUrl?}, ...]}. Cancels the original and creates the replacements "
-                + "fresh with independent STANDARD action sets, each following the original in its thread; the change audit records the split relationship.\n"
+                + "scheduledDate?, estimateMinutes?, linkUrl?, timeSlot?}, ...]}. Cancels the original and creates the replacements "
+                + "fresh with independent STANDARD action sets, each following the original in its thread; the change audit records the split relationship. "
+                + "A personal replacement without timeSlot keeps the original's.\n"
                 + "- remove_action: {type, actionNextId, asOf, reason?}. Always a soft cancel, never a hard "
                 + "delete.\n"
                 + "- complete_action: {type, actionNextId, asOf, completedAt?, durationMinutes?, "
                 + "completionDescription?, outcomeNote?, followUp?: {description, nextActionType?, scheduledDate?, "
-                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?}}. Allowed on template-generated "
+                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, timeSlot?}}. A personal follow-up "
+                + "without timeSlot keeps the completed action's. Allowed on template-generated "
                 + "instances but not template roots. Record work in three parts: completionDescription is a short "
                 + "past-tense fragment of what was done (about 80 characters, e.g. \"Finished Small Group "
                 + "support\"), never a summary; outcomeNote holds the detail (what happened, decisions, blockers, "
@@ -164,6 +167,7 @@ public class ApplyChangesTool implements McpTool {
                                 + "codex), separate from the assignee; \"\" or null means a person does it. For "
                                 + "create_action and update_action (not on template-generated actions: set it on the "
                                 + "template)."),
+                        "timeSlot", timeSlotSchema(),
                         "reason", McpSchema.string("Optional reason, for remove_action."),
                         "completedAt", McpSchema.string(
                                 "ISO-8601 instant when the work finished (the end of the time entry, not the "
@@ -188,14 +192,16 @@ public class ApplyChangesTool implements McpTool {
                                 "estimateMinutes", McpSchema.integer(ActionDescriptionGuide.ESTIMATE_HINT),
                                 "notes", McpSchema.string("The handoff: what to know or do first when picking "
                                         + "this up."),
-                                "linkUrl", McpSchema.string(null)), "description"),
+                                "linkUrl", McpSchema.string(null),
+                                "timeSlot", timeSlotSchema()), "description"),
                         "newActions", McpSchema.array("For split_action: the replacement actions.",
                                 McpSchema.object(McpSchema.properties(
                                         "description", McpSchema.string(null),
                                         "nextActionType", McpSchema.string(null),
                                         "scheduledDate", McpSchema.string(null),
                                         "estimateMinutes", McpSchema.integer(null),
-                                        "linkUrl", McpSchema.string(null)))),
+                                        "linkUrl", McpSchema.string(null),
+                                        "timeSlot", timeSlotSchema()))),
                         "date", McpSchema.string("For order_day: the day to order, yyyy-MM-dd."),
                         "actions", McpSchema.array(
                                 "For order_day: the actions in the order to do them (within their buckets).",
@@ -208,6 +214,19 @@ public class ApplyChangesTool implements McpTool {
                 McpSchema.properties(
                         "changes", McpSchema.array("Up to 25 changes, applied atomically.", changeItem)),
                 "changes");
+    }
+
+    /** How part of the day works for personal actions; shared by the description and the schema. */
+    static final String TIME_SLOT_HINT = "timeSlot is the part of the day for a PERSONAL action (a project "
+            + "whose bill code isn't billable): WAKE, MORNING, AFTERNOON or EVENING. Only MORNING personal actions "
+            + "show in the dashboard's Today column (bucket \"Personal (Morning)\"); the others show only on the "
+            + "personal day page. Set it whenever you create a personal action; when omitted it defaults to "
+            + "AFTERNOON, with a warning. Rejected on work (billable) actions.";
+
+    private Map<String, Object> timeSlotSchema() {
+        return McpSchema.stringEnum(TIME_SLOT_HINT + " On update_action, null clears it; a "
+                + "linked-project twin on a personal project changes with it.",
+                "WAKE", "MORNING", "AFTERNOON", "EVENING");
     }
 
     private Map<String, Object> meetingSchema() {

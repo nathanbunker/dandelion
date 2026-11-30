@@ -19,7 +19,7 @@ public class SearchActionsTool implements McpTool {
                 + "is never presented as completion time. completionDateUnknownReason is NOT_COMPLETED or "
                 + "NO_UNAMBIGUOUS_WORK_RECORD, null when known. Scheduled/deadline/target dates are yyyy-MM-dd; "
                 + "closed actions have dashboardBucket:null. Returns action asOf, project, notes (one plain-text value, "
-                + "as stored) and linkedMeeting. "
+                + "as stored), timeSlot (part of day for personal actions) and linkedMeeting. "
                 + "An action that continues an earlier one (its thread) also has followsActionNextId and history: up to 3 "
                 + "earlier steps, newest first, each with description, status, date, done (what was recorded), "
                 + "outcomeNotes, notes and minutes; historyContinues is true when the thread goes back further. "

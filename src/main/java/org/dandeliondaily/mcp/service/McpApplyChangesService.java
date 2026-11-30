@@ -17,6 +17,7 @@ import org.dandeliondaily.shared.service.ActionCompletionService.CompletionTime;
 import org.dandeliondaily.shared.service.ActionDescriptionGuide;
 import org.dandeliondaily.shared.service.ActionNotesService;
 import org.dandeliondaily.shared.service.LinkedMeetingService;
+import org.dandeliondaily.shared.service.SharedActionSiblings;
 import org.hibernate.LockMode;
 import org.hibernate.Query;
 import org.hibernate.Session;
@@ -34,6 +35,7 @@ import org.openimmunizationsoftware.pt.model.Project;
 import org.openimmunizationsoftware.pt.model.ProjectContact;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionType;
+import org.openimmunizationsoftware.pt.model.TimeSlot;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -215,7 +217,7 @@ public class McpApplyChangesService {
                     "type", "actionNextId", "asOf", "projectId", "projectRef", "description", "nextActionType",
                     "scheduledDate", "deadlineDate", "targetDate", "estimateMinutes", "notes", "addNote", "linkUrl",
                     "reason", "completedAt", "durationMinutes", "completionDescription", "outcomeNote", "followUp",
-                    "performedBy",
+                    "performedBy", "timeSlot",
                     "newActions", "date",
                     "actions", "ref", "name", "billCode", "tags", "currentFocus", "allowDuplicate",
                     "projectHandle")));
@@ -353,6 +355,46 @@ public class McpApplyChangesService {
         if (pc.error == null && item.has("performedBy")) {
             pc.newPerformedBy = parsePerformedBy(session, item, pc);
         }
+        if (pc.error != null) {
+            return;
+        }
+        boolean personal = !ProjectActionDao.isBillable(session, project);
+        TimeSlot slot = parseTimeSlot(item, pc);
+        if (pc.error != null) {
+            return;
+        }
+        if (slot != null && !personal) {
+            pc.error = TIME_SLOT_WORK_ERROR;
+            return;
+        }
+        if (personal && slot == null) {
+            // Same default as the web's sentence capture; the personal day page reads no part as Afternoon.
+            slot = DEFAULT_PERSONAL_TIME_SLOT;
+            pc.warnings.add("timeSlot defaulted to " + slot.getId() + " (personal day page only). Set timeSlot "
+                    + "MORNING to show a personal action in the dashboard's Today column.");
+        }
+        pc.newTimeSlot = slot;
+    }
+
+    /** The part of the day a personal action gets when none is given, as the web's capture does. */
+    static final TimeSlot DEFAULT_PERSONAL_TIME_SLOT = TimeSlot.AFTERNOON;
+
+    private static final String TIME_SLOT_WORK_ERROR = "\"timeSlot\" is only for personal actions; this "
+            + "project has a billable bill code, so its actions show on the dashboard by type, not part of day.";
+
+    /**
+     * Reads an optional "timeSlot" (WAKE, MORNING, AFTERNOON or EVENING, any case); absent or null
+     * gives null. Sets pc.error on any other value.
+     */
+    private TimeSlot parseTimeSlot(JsonNode item, PreparedChange pc) {
+        if (!item.hasNonNull("timeSlot")) {
+            return null;
+        }
+        TimeSlot slot = TimeSlot.getTimeSlot(item.get("timeSlot").asText().trim().toUpperCase(java.util.Locale.ROOT));
+        if (slot == null) {
+            pc.error = "\"timeSlot\" must be WAKE, MORNING, AFTERNOON or EVENING, or null.";
+        }
+        return slot;
     }
 
     /**
@@ -373,8 +415,8 @@ public class McpApplyChangesService {
 
     private void validateUpdate(Session session, int workspaceId, WebUser webUser, JsonNode item,
             PreparedChange pc) {
-        // Changing only the link or the notes describes today's occurrence, not the
-        // template, so those are allowed on template-generated instances (I-12).
+        // Changing only the link, the notes or the part of the day describes today's
+        // occurrence, not the template, so those are allowed on template-generated instances (I-12).
         boolean instanceAllowed = !item.has("description") && !item.has("nextActionType")
                 && !item.has("estimateMinutes") && !item.has("projectId") && !item.has("projectRef")
                 && !item.has("performedBy");
@@ -473,8 +515,19 @@ public class McpApplyChangesService {
                 return;
             }
         }
+        if (item.has("timeSlot")) {
+            pc.hasTimeSlot = true;
+            pc.timeSlot = parseTimeSlot(item, pc);
+            if (pc.error != null) {
+                return;
+            }
+            if (pc.timeSlot != null && ProjectActionDao.isBillable(session, pc.project)) {
+                pc.error = TIME_SLOT_WORK_ERROR;
+                return;
+            }
+        }
         if (!pc.hasDescription && !pc.hasActionType && !pc.hasEstimate && !pc.hasNotes && !pc.hasAddNote
-                && !pc.hasLinkUrl && !pc.hasProjectChange && !pc.hasPerformedBy) {
+                && !pc.hasLinkUrl && !pc.hasProjectChange && !pc.hasPerformedBy && !pc.hasTimeSlot) {
             pc.error = "At least one update field, including projectId or projectRef, must be provided.";
         }
     }
@@ -522,7 +575,8 @@ public class McpApplyChangesService {
             try {
                 LinkedMeetingService.requireObject(newActionNode, "newActions entry");
                 LinkedMeetingService.rejectUnknown(newActionNode, new HashSet<String>(Arrays.asList(
-                        "description", "nextActionType", "scheduledDate", "estimateMinutes", "linkUrl")));
+                        "description", "nextActionType", "scheduledDate", "estimateMinutes", "linkUrl",
+                        "timeSlot")));
             } catch (McpToolException e) {
                 pc.error = e.getMessage();
                 return;
@@ -558,6 +612,20 @@ public class McpApplyChangesService {
             spec.linkUrl = parseLinkUrl(newActionNode, pc);
             if (pc.error != null) {
                 return;
+            }
+            spec.timeSlot = parseTimeSlot(newActionNode, pc);
+            if (pc.error != null) {
+                return;
+            }
+            if (ProjectActionDao.isBillable(session, pc.project)) {
+                if (spec.timeSlot != null) {
+                    pc.error = "newActions: " + TIME_SLOT_WORK_ERROR;
+                    return;
+                }
+            } else if (spec.timeSlot == null) {
+                // A personal split keeps the original's part of the day.
+                spec.timeSlot = pc.action.getTimeSlot() != null ? pc.action.getTimeSlot()
+                        : DEFAULT_PERSONAL_TIME_SLOT;
             }
             specs.add(spec);
         }
@@ -631,7 +699,7 @@ public class McpApplyChangesService {
             try {
                 LinkedMeetingService.rejectUnknown(followUpNode, new HashSet<String>(Arrays.asList(
                         "description", "nextActionType", "scheduledDate", "deadlineDate", "targetDate",
-                        "estimateMinutes", "notes", "linkUrl")));
+                        "estimateMinutes", "notes", "linkUrl", "timeSlot")));
             } catch (McpToolException e) {
                 pc.error = "followUp: " + e.getMessage()
                         + " A follow-up is always created in the completed action's project.";
@@ -648,6 +716,11 @@ public class McpApplyChangesService {
             ObjectNode createItem = ((ObjectNode) followUpNode).deepCopy();
             createItem.put("type", "create_action");
             createItem.put("projectId", pc.action.getProjectId());
+            if (!createItem.hasNonNull("timeSlot") && pc.action.getTimeSlot() != null
+                    && !ProjectActionDao.isBillable(session, pc.project)) {
+                // A personal follow-up keeps the completed action's part of the day.
+                createItem.put("timeSlot", pc.action.getTimeSlot().getId());
+            }
             PreparedChange followUp = new PreparedChange();
             followUp.index = pc.index;
             followUp.type = "create_action";
@@ -782,7 +855,7 @@ public class McpApplyChangesService {
         } else if (isRoot || isInstance) {
             pc.error = "template_managed: template-managed actions change through their template (update_template) "
                     + "(the exceptions for a generated instance are complete_action, order_day, and an "
-                    + "update_action that only sets linkUrl, notes or addNote).";
+                    + "update_action that only sets linkUrl, notes, addNote or timeSlot).";
             return false;
         }
         if (!item.hasNonNull("asOf")) {
@@ -843,7 +916,10 @@ public class McpApplyChangesService {
         action.setPerformedByAgent(pc.newPerformedBy);
         action.setNextChangeDate(McpActionContextSupport.truncatedNow());
         action.setPriorityLevel(ProjectNextActionType.defaultPriority(pc.newActionType));
-        action.setBillable(ProjectActionDao.isBillable(session, project));
+        boolean billable = ProjectActionDao.isBillable(session, project);
+        action.setBillable(billable);
+        // A linked-project follow-up twin on a work project gets no part of the day.
+        action.setTimeSlot(billable ? null : pc.newTimeSlot);
         return action;
     }
 
@@ -863,6 +939,18 @@ public class McpApplyChangesService {
         }
         if (pc.hasPerformedBy) {
             action.setPerformedByAgent(pc.performedBy);
+        }
+        if (pc.hasTimeSlot) {
+            action.setTimeSlot(pc.timeSlot);
+            // A linked-project twin is the same action, so its personal copies move with it,
+            // as the dashboard edit form does.
+            for (ActionNext sibling : SharedActionSiblings.resolve(session, action)) {
+                if (sibling.getActionNextId() != action.getActionNextId() && !sibling.isBillable()) {
+                    sibling.setTimeSlot(pc.timeSlot);
+                    sibling.setNextChangeDate(McpActionContextSupport.truncatedNow());
+                    session.update(sibling);
+                }
+            }
         }
         // Notes reach the action's SHARED twins too; written before a move so the
         // move's monotonic change date is the one this action keeps.
@@ -928,6 +1016,7 @@ public class McpApplyChangesService {
             action.setNextChangeDate(McpActionContextSupport.truncatedNow());
             action.setPriorityLevel(ProjectNextActionType.defaultPriority(spec.actionType));
             action.setBillable(ProjectActionDao.isBillable(session, pc.project));
+            action.setTimeSlot(spec.timeSlot);
             action.setActionSet(new ActionSetDao(session).createActionSet(webUser, ActionSetType.STANDARD));
             action.setFollowsActionNextId(Integer.valueOf(original.getActionNextId()));
             session.save(action);
@@ -1081,6 +1170,11 @@ public class McpApplyChangesService {
         String changeReason = "remove_action".equals(pc.type) ? pc.removeReason : null;
         if ("update_action".equals(pc.type) && pc.hasLinkUrl) {
             changeReason = pc.linkUrl.length() == 0 ? "Cleared link" : "Set link to " + pc.linkUrl;
+        }
+        if ("update_action".equals(pc.type) && pc.hasTimeSlot) {
+            String slotReason = pc.timeSlot == null ? "Cleared part of day"
+                    : "Set part of day to " + pc.timeSlot.getLabel();
+            changeReason = changeReason == null ? slotReason : changeReason + "; " + slotReason;
         }
         writeChangeLog(webUser, agentName, pc.action, pc.project, pc.type, changeReason);
     }
@@ -1291,6 +1385,7 @@ public class McpApplyChangesService {
         String newNotes;
         String newLinkUrl;
         String newPerformedBy;
+        TimeSlot newTimeSlot;
 
         // update_action (presence flags)
         boolean hasDescription;
@@ -1309,6 +1404,8 @@ public class McpApplyChangesService {
         String linkUrl;
         boolean hasPerformedBy;
         String performedBy;
+        boolean hasTimeSlot;
+        TimeSlot timeSlot;
 
         // reschedule_action (presence flags; null value means clear)
         boolean hasScheduledDate;
@@ -1348,5 +1445,6 @@ public class McpApplyChangesService {
         Date scheduledDate;
         Integer estimateMinutes;
         String linkUrl;
+        TimeSlot timeSlot;
     }
 }

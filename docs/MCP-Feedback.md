@@ -408,6 +408,36 @@ double submit in the create or "add note" flow. 796172 was removed through the M
 
 ## Ideas
 
+### I-13: Read and set a personal action's part of the day (`timeSlot`) through the MCP
+
+**Status:** Fix implemented 2026-11-30 in version 5.18.5, tested locally, not yet deployed
+(goes out with the next regular release).
+**Raised:** 2026-11-29 (Nathan, Dandelion action 798557)
+
+Personal actions have a part of the day (WAKE, MORNING, AFTERNOON, EVENING). Only MORNING
+personal actions show in the dashboard Today column ("Personal (Morning)"); the others show
+only on the personal day page, which reads "no part" as Afternoon. The MCP exposed
+`timeSlot` only on templates, so an action created through `apply_changes` (798556, "Call
+Verizon to change our plans") couldn't be put in the Morning and came out "Not on Dashboard".
+
+**Fix (2026-11-30, version 5.18.5):**
+
+- Every action map (`get_project_context`, `get_planning_context`, `search_actions`,
+  `list_agent_work`) carries `timeSlot`: the id, or null.
+- `create_action`, `update_action`, `followUp` and each `split_action` `newActions` entry
+  take an optional `timeSlot` (case-insensitive). It's rejected on a work (billable) project.
+- Default: a personal `create_action` without `timeSlot` gets AFTERNOON, the same default as
+  the web's sentence capture, and the result carries a warning saying so and that MORNING is
+  what puts it in the Today column. A personal follow-up or split replacement without
+  `timeSlot` keeps the original's part of the day.
+- `update_action` with `timeSlot` (null clears) is allowed on template-generated instances,
+  changing only that occurrence, and copies to linked-project twins on personal projects, as
+  the dashboard edit form does. The change log records "Set part of day to ..." or "Cleared
+  part of day".
+- `dashboardBucket` is unchanged: MORNING personal actions report "Personal (Morning)";
+  WAKE, AFTERNOON and EVENING ones report "Not on Dashboard", which is accurate for the
+  Today column. The tool descriptions now say where those show.
+
 ### I-12: Read and set an action's link (`linkUrl`) through the MCP
 
 **Status:** Partly verified. Fix implemented 2026-10-01 in version 5.10.6 and deployed.

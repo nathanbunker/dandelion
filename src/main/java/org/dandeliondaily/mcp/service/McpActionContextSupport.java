@@ -68,6 +68,7 @@ public final class McpActionContextSupport {
         map.put("actualMinutes", action.getNextTimeActual());
         map.put("notes", action.getNextNotes());
         map.put("linkUrl", action.getLinkUrl());
+        map.put("timeSlot", action.getTimeSlot() == null ? null : action.getTimeSlot().getId());
         map.put("completionOrder", action.getCompletionOrder());
         map.put("priorityLevel", action.getPriorityLevel());
         if (includePrivateContext && action.getWorkspaceId() != null) {
