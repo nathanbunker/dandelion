@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import org.dandeliondaily.dashboard.service.ProjectDisplayLabelService;
 import org.dandeliondaily.shared.render.ActionEditorRenderer;
-import org.dandeliondaily.shared.render.ActionRecoveryRenderer;
+import org.dandeliondaily.focus.service.FocusQueueFilter;
 import org.dandeliondaily.shared.render.QuickCaptureRenderer;
 import org.dandeliondaily.shared.render.ActionThreadView;
 import org.dandeliondaily.shared.service.ActionThreadService;
@@ -21,7 +21,6 @@ public class FocusedActionPageRenderer {
         private final QuickCaptureRenderer quickCaptureRenderer = new QuickCaptureRenderer();
         private final FocusActionPickerRenderer pickerRenderer = new FocusActionPickerRenderer();
         private final FocusActionSearchRenderer searchRenderer = new FocusActionSearchRenderer("FocusedActionServlet");
-        private final ActionRecoveryRenderer actionRecoveryRenderer = new ActionRecoveryRenderer();
         private final FocusLauncherRenderer launcherRenderer = new FocusLauncherRenderer();
         private final ProjectDisplayLabelService projectDisplayLabelService = new ProjectDisplayLabelService();
 
@@ -155,6 +154,24 @@ public class FocusedActionPageRenderer {
 
                 public FocusActionPickerRenderer.Row getAfterDone() {
                         return afterDone;
+                }
+
+                private FocusQueueFilter queueFilter = new FocusQueueFilter(null);
+                private int hiddenCount;
+
+                /** The Focus queue filter the lists were built with, and how many actions it hid. */
+                public UpNextData withQueueFilter(FocusQueueFilter queueFilter, int hiddenCount) {
+                        this.queueFilter = queueFilter == null ? new FocusQueueFilter(null) : queueFilter;
+                        this.hiddenCount = hiddenCount;
+                        return this;
+                }
+
+                public FocusQueueFilter getQueueFilter() {
+                        return queueFilter;
+                }
+
+                public int getHiddenCount() {
+                        return hiddenCount;
                 }
 
                 public List<FocusActionPickerRenderer.Row> getUpcoming() {
@@ -349,7 +366,6 @@ public class FocusedActionPageRenderer {
                 boolean timeline = layout != Layout.CLASSIC;
                 boolean wrapUp = layout == Layout.WRAPUP;
                 printStyles(out);
-                actionRecoveryRenderer.render(appReq);
                 String closeTarget = action == null
                                 ? "DandelionDashboardServlet"
                                 : "DandelionDashboardServlet?action=SelectAction&completingActionNextId="
@@ -491,7 +507,9 @@ public class FocusedActionPageRenderer {
                                 "No meetings today.", meetingChimeFooter(meetings.getChime()));
                 }
                 pickerRenderer.render(out, "fa-upnext-drawer", "Up next", upNext.getGroups(),
-                                "Nothing left in today's list.", null, true);
+                                upNext.getHiddenCount() > 0 ? "Nothing left in today's list that the filter shows."
+                                                : "Nothing left in today's list.",
+                                "        <div class=\"fa-qf-drawer\">" + queueFilterChips(upNext) + "</div>", true);
                 // Every row here is the same project, so the icon goes once in the title, not on each row.
                 pickerRenderer.render(out, "fa-project-drawer",
                                 projectData.getProjectName().length() == 0 ? "This project"
@@ -612,8 +630,23 @@ public class FocusedActionPageRenderer {
                 out.println("    onCompleted: function(data, mode, actionNextId) { faAfterActionRemoved(data, actionNextId); },");
                 out.println("    onDeleted: function(data, mode, actionNextId) { faAfterActionRemoved(data, actionNextId); }");
                 out.println("  });");
+                // Queue filter chips: save the kinds to hide, then reload so every list is rebuilt with it.
+                out.println("  function faQueueFilterToggle(chip) {");
+                out.println("    var off = chip.classList.toggle('fa-qf-off'); chip.setAttribute('aria-pressed', off ? 'false' : 'true');");
+                out.println("    var key = chip.getAttribute('data-qf'); var all = document.querySelectorAll('.fa-qf-chip[data-qf=\"' + key + '\"]');");
+                out.println("    for (var i = 0; i < all.length; i++) { all[i].classList.toggle('fa-qf-off', off); }");
+                out.println("    var hidden = []; var seen = {}; var chips = document.querySelectorAll('.fa-qf-chip.fa-qf-off');");
+                out.println("    for (var j = 0; j < chips.length; j++) { var k = chips[j].getAttribute('data-qf'); if (!seen[k]) { seen[k] = true; hidden.push(k); } }");
+                out.println("    var groups = document.querySelectorAll('.fa-qf'); for (var g = 0; g < groups.length; g++) { groups[g].classList.add('fa-qf-busy'); }");
+                out.println("    var body = new URLSearchParams(); body.append('action', 'saveQueueFilter'); body.append('hidden', hidden.join(','));");
+                out.println("    fetch('FocusedActionServlet', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: body.toString() })");
+                out.println("      .then(function(response) { return response.json(); })");
+                out.println("      .then(function(data) { if (!data || !data.success) { throw new Error(); }");
+                out.println("        window.location.href = 'FocusedActionServlet?completingActionNextId=' + encodeURIComponent(String(faState.actionNextId)); })");
+                out.println("      .catch(function() { for (var g = 0; g < groups.length; g++) { groups[g].classList.remove('fa-qf-busy'); } alert('Could not save the filter.'); });");
+                out.println("  }");
                 out.println("  function faAfterActionRemoved(data, actionNextId) {");
-                out.println("    if (actionNextId === faState.actionNextId) { window.location.href = 'FocusedActionServlet'; return; }");
+                out.println("    if (actionNextId === faState.actionNextId) { window.location.href = 'FocusedActionServlet?pickShown=1'; return; }");
                 out.println("    faHandleActionMutationSuccess(data);");
                 out.println("  }");
                 out.println("  function faOpenEditor(evt) {");
@@ -1325,19 +1358,17 @@ public class FocusedActionPageRenderer {
                 out.println("<section class=\"fa-daystrip\" aria-label=\"Work left today\">");
                 out.println("  <div class=\"fa-ds-head\">");
                 out.println("    <span class=\"fa-ds-title\">Left today</span>");
-                out.println("    <span class=\"fa-ds-total\">" + (rows.isEmpty() ? "Nothing left in today's list"
+                String hiddenNote = upNext.getHiddenCount() > 0 ? " · " + upNext.getHiddenCount() + " hidden by filter" : "";
+                out.println("    <span class=\"fa-ds-total\">" + (rows.isEmpty() ? "Nothing left in today's list" + hiddenNote
                                 : formatMinutes(remainingTotal) + " in " + rows.size() + (rows.size() == 1 ? " task" : " tasks")
                                                 + (unestimated > 0 ? " · " + unestimated + " without an estimate" : "")
-                                                + (displayTotal > DAY_STRIP_SCALE_MINUTES ? " · more than 8h" : ""))
+                                                + (displayTotal > DAY_STRIP_SCALE_MINUTES ? " · more than 8h" : "")
+                                                + hiddenNote)
                                 + "</span>");
                 if (!upNext.isCurrentInQueue() && !rows.isEmpty()) {
                         out.println("    <span class=\"fa-strip-note\">current action is not in today's list</span>");
                 }
-                out.println("    <span class=\"fa-ds-legend\">"
-                                + "<span class=\"fa-ds-key fa-ds-committed\"></span>Committed"
-                                + "<span class=\"fa-ds-key fa-ds-will\"></span>Will"
-                                + "<span class=\"fa-ds-key fa-ds-might\"></span>Might"
-                                + "<span class=\"fa-ds-key fa-ds-other\"></span>Other</span>");
+                out.println("    " + queueFilterChips(upNext));
                 out.println("    <button type=\"button\" class=\"fa-small-btn\" data-drawer=\"fa-upnext-drawer\""
                                 + " onclick=\"faPickerOpen('fa-upnext-drawer')\">Up next list &rsaquo;</button>");
                 out.println("  </div>");
@@ -1347,7 +1378,7 @@ public class FocusedActionPageRenderer {
                 for (int i = 0; i < rows.size(); i++) {
                         FocusActionPickerRenderer.Row row = rows.get(i);
                         boolean current = row.isCurrent();
-                        String kind = actionKind(row.getActionType());
+                        String kind = row.getCategory().length() > 0 ? row.getCategory() : actionKind(row.getActionType());
                         String icon = n(row.getProjectIcon());
                         StringBuilder meta = new StringBuilder(kindLabel(kind));
                         if (left[i] < 0) {
@@ -1398,6 +1429,28 @@ public class FocusedActionPageRenderer {
                 out.println("</section>");
         }
 
+        /**
+         * The Focus queue filter: one toggle per kind of action, coloured like the day strip. Turning
+         * one off hides that kind from Left today, Up next and the pick after Done (saved per user).
+         */
+        private String queueFilterChips(UpNextData upNext) {
+                FocusQueueFilter filter = upNext.getQueueFilter();
+                StringBuilder html = new StringBuilder(
+                                "<span class=\"fa-qf\" role=\"group\" aria-label=\"Show in today's queue\">");
+                for (FocusQueueFilter.Category category : FocusQueueFilter.Category.values()) {
+                        boolean on = filter.shows(category);
+                        html.append("<button type=\"button\" class=\"fa-qf-chip").append(on ? "" : " fa-qf-off")
+                                        .append("\" data-qf=\"").append(category.getKey()).append("\" aria-pressed=\"")
+                                        .append(on ? "true" : "false").append("\" title=\"")
+                                        .append(on ? "Showing " : "Hiding ").append(escapeHtml(category.getLabel()))
+                                        .append(" actions: click to ").append(on ? "hide" : "show").append(" them\"")
+                                        .append(" onclick=\"faQueueFilterToggle(this)\"><span class=\"fa-ds-key fa-ds-")
+                                        .append(category.getKey()).append("\"></span>").append(escapeHtml(category.getLabel()))
+                                        .append("</button>");
+                }
+                return html.append("</span>").toString();
+        }
+
         /** committed, will, might or other, from a next-action type. */
         private static String actionKind(String type) {
                 if (type == null) {
@@ -1424,6 +1477,10 @@ public class FocusedActionPageRenderer {
         }
 
         private static String kindLabel(String kind) {
+                FocusQueueFilter.Category category = FocusQueueFilter.Category.fromKey(kind);
+                if (category != null) {
+                        return category.getLabel();
+                }
                 if ("committed".equals(kind)) {
                         return "Committed";
                 }
@@ -2291,6 +2348,16 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-ds-will { background: #7fbf7f; }");
                 out.println("  .fa-ds-might { background: #c5d4e6; }");
                 out.println("  .fa-ds-other { background: #d6d6d0; }");
+                out.println("  .fa-ds-personal-am { background: #f2d16b; }");
+                out.println("  .fa-ds-personal-pm { background: #c9a6d9; }");
+                out.println("  .fa-qf { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; }");
+                out.println("  .fa-qf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid #bfcdbb; border-radius: 12px; background: #fcfffb; color: #3d4f3d; font: inherit; cursor: pointer; white-space: nowrap; }");
+                out.println("  .fa-qf-chip .fa-ds-key { margin-left: 0; }");
+                out.println("  .fa-qf-chip:hover, .fa-qf-chip:focus-visible { border-color: #1f2f1f; }");
+                out.println("  .fa-qf-off { color: #9aa597; text-decoration: line-through; background: #f1f3f0; }");
+                out.println("  .fa-qf-off .fa-ds-key { opacity: 0.3; }");
+                out.println("  .fa-qf-busy { opacity: 0.6; pointer-events: none; }");
+                out.println("  .fa-qf-drawer { margin-top: 12px; padding-top: 8px; border-top: 1px solid #e3e9e1; }");
                 out.println("  .fa-ds-noest { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 4px, rgba(255,255,255,0) 4px 8px); }");
                 out.println("  .fa-ds-current { box-shadow: inset 0 0 0 3px #1f4f1f; }");
                 out.println("  .fa-ds-meeting { box-shadow: inset 0 -4px 0 #4a55a8; }");

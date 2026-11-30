@@ -28,6 +28,7 @@ import org.dandeliondaily.focus.render.FocusedActionPageRenderer;
 import org.dandeliondaily.focus.service.FocusActionSearchService;
 import org.dandeliondaily.focus.service.FocusMeetingService;
 import org.dandeliondaily.focus.service.FocusProjectActionsService;
+import org.dandeliondaily.focus.service.FocusQueueFilter;
 import org.dandeliondaily.focus.service.FocusSwitchSlotService;
 import org.dandeliondaily.planahead.service.PlanAheadDayCapacityService;
 import org.dandeliondaily.shared.service.ActionNotesService;
@@ -67,6 +68,8 @@ public class FocusedActionServlet extends ClientServlet {
     private static final String ACTION_SCHEDULE = "Schedule";
     private static final String ACTION_SCHEDULE_AND_START = "Schedule and Start";
     private static final String PARAM_COMPLETING_ACTION_NEXT_ID = "completingActionNextId";
+    /** Set by the page after the action editor closes the current action: keep the pick within the filter. */
+    private static final String PARAM_PICK_SHOWN = "pickShown";
     private static final DateTimeFormatter SHORT_DATE_FORMAT = DateTimeFormatter.ofPattern("EEE M/d");
     private static final DateTimeFormatter MEETING_TIME_FORMAT = DateTimeFormatter.ofPattern("h:mm");
     private static final String SESSION_PRE_MEETING_ACTION_ID = "FOCUS_PRE_MEETING_ACTION_ID";
@@ -141,9 +144,16 @@ public class FocusedActionServlet extends ClientServlet {
                 handleRetryAgentRun(appReq);
                 return;
             }
+            if ("saveQueueFilter".equals(action)) {
+                handleSaveQueueFilter(appReq);
+                return;
+            }
 
             FocusedActionPageRenderer.Layout layout = resolveLayout(appReq);
             selectActionFromRequest(appReq);
+            FocusQueueFilter queueFilter = FocusQueueFilter.load(appReq.getWebUser(), appReq.getDataSession());
+            boolean pickedByQueue = appReq.getCompletingAction() == null
+                    || "1".equals(request.getParameter(PARAM_PICK_SHOWN));
             ActionNext capturedAction = dashboardTodayColumnService.handleQuickCapture(appReq);
             int editorOpenActionNextId = capturedAction != null
                     && DashboardTodayColumnService.ACTION_SCHEDULE_AND_EDIT.equals(action)
@@ -153,8 +163,19 @@ public class FocusedActionServlet extends ClientServlet {
 
             ActionNext workedAction = appReq.getCompletingAction();
             dashboardCurrentActionService.handleCurrentActionWork(appReq);
+            ActionNext pickedAfterWork = appReq.getCompletingAction();
             maybeRestorePreMeetingActionAfterCompletion(appReq, action, workedAction);
+            if (ACTION_WORK_NEXT.equals(action) && workedAction != null && pickedAfterWork != null
+                    && pickedAfterWork == appReq.getCompletingAction()
+                    && pickedAfterWork.getActionNextId() != workedAction.getActionNextId()
+                    && !Integer.valueOf(workedAction.getActionNextId()).equals(pickedAfterWork.getFollowsActionNextId())) {
+                // Moved on to the next action in the queue (not a follow-up or a restored action).
+                pickedByQueue = true;
+            }
             dashboardCurrentActionService.ensureCurrentActionSelected(appReq);
+            if (pickedByQueue) {
+                applyQueueFilterToPick(appReq, queueFilter, workedAction);
+            }
 
             // After completing an action, if no current action is selected, redirect to
             // dashboard
@@ -182,7 +203,7 @@ public class FocusedActionServlet extends ClientServlet {
                     currentAction);
             boolean runningClock = appReq.getTimeTracker() != null && appReq.getTimeTracker().isRunningClock();
             int nowMinute = appReq.getWebUser().getLocalDateTimeNow().getMinute();
-            FocusedActionPageRenderer.UpNextData upNextData = buildUpNextData(appReq, currentAction);
+            FocusedActionPageRenderer.UpNextData upNextData = buildUpNextData(appReq, currentAction, queueFilter);
             FocusedActionPageRenderer.ProjectData projectData = buildProjectData(appReq, currentAction);
             List<String> quickCaptureProjectNames = dashboardTodayColumnService.listQuickCaptureProjectNames(appReq);
             boolean quickCaptureFocusRequested = ACTION_SCHEDULE.equals(action);
@@ -537,12 +558,51 @@ public class FocusedActionServlet extends ClientServlet {
     /** Most Up next items sent for the panel; the page shows as many as fit. */
     private static final int UP_NEXT_PANEL_LIMIT = 12;
 
-    private FocusedActionPageRenderer.UpNextData buildUpNextData(AppReq appReq, ActionNext currentAction) {
+    /**
+     * The current action was picked from the queue (none was selected, or Done moved on): when the
+     * Focus filter hides it, move to the first shown action after the one just worked. An action
+     * chosen on purpose (switched to, a follow-up) stays, hidden or not.
+     */
+    private void applyQueueFilterToPick(AppReq appReq, FocusQueueFilter queueFilter, ActionNext workedAction) {
+        ActionNext picked = appReq.getCompletingAction();
+        if (!queueFilter.isFiltering() || picked == null || queueFilter.shows(picked)) {
+            return;
+        }
+        List<ActionNext> queue = dashboardCurrentActionService.buildOrderedCycleList(appReq.getWebUser(),
+                appReq.getDataSession());
+        int afterId = workedAction != null ? workedAction.getActionNextId() : picked.getActionNextId();
+        ActionNext shown = queueFilter.firstShownAfter(queue, afterId);
+        if (shown == null) {
+            return;
+        }
+        appReq.setCompletingAction(shown);
+        if (shown.getProject() != null) {
+            appReq.setProject(shown.getProject());
+        }
+    }
+
+    /** Saves the Focus queue filter: {@code hidden} is the category keys to hide, comma separated. */
+    private void handleSaveQueueFilter(AppReq appReq) throws Exception {
+        FocusQueueFilter filter = new FocusQueueFilter(
+                FocusQueueFilter.parse(appReq.getRequest().getParameter("hidden")));
+        filter.save(appReq.getWebUser(), appReq.getDataSession());
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("hidden", filter.format());
+        sendJsonResponse(appReq, true, "Saved", data);
+    }
+
+    private FocusedActionPageRenderer.UpNextData buildUpNextData(AppReq appReq, ActionNext currentAction,
+            FocusQueueFilter queueFilter) {
         Session dataSession = appReq.getDataSession();
         WebUser webUser = appReq.getWebUser();
         LocalDate today = webUser.getLocalDateToday();
+        int shownId = currentAction == null ? 0 : currentAction.getActionNextId();
         List<ActionNext> orderedList = dashboardCurrentActionService.buildOrderedCycleList(webUser, dataSession);
         List<ActionNext> overdueMeetings = loadOverdueMeetings(appReq);
+        int fullQueueSize = orderedList.size() + overdueMeetings.size();
+        orderedList.removeIf(a -> a.getActionNextId() != shownId && !queueFilter.shows(a));
+        overdueMeetings.removeIf(a -> a.getActionNextId() != shownId && !queueFilter.shows(a));
+        int hiddenCount = fullQueueSize - orderedList.size() - overdueMeetings.size();
 
         List<Integer> actionIds = new ArrayList<Integer>();
         for (ActionNext queued : orderedList) {
@@ -592,7 +652,8 @@ public class FocusedActionServlet extends ClientServlet {
         remaining.addAll(queueRows.subList(start, queueRows.size()));
         remaining.addAll(queueRows.subList(0, start));
         return new FocusedActionPageRenderer.UpNextData(groups, nextItem, nextIndex + 1, queueRows.size(),
-                currentIndex >= 0, upcoming).withRemaining(remaining).withAfterDone(firstOtherThan(queueRows, currentId));
+                currentIndex >= 0, upcoming).withRemaining(remaining).withAfterDone(firstOtherThan(queueRows, currentId))
+                .withQueueFilter(queueFilter, hiddenCount);
     }
 
     private static FocusActionPickerRenderer.Row firstOtherThan(List<FocusActionPickerRenderer.Row> rows, int actionNextId) {
@@ -662,7 +723,8 @@ public class FocusedActionServlet extends ClientServlet {
                 minutes == null ? 0 : minutes.intValue(), whenLabel, current, meeting)
                 .withRecurring(FocusProjectActionsService.isRecurring(action))
                 .withProjectIcon(projectIcon(action))
-                .withActionType(action.getNextActionType());
+                .withActionType(action.getNextActionType())
+                .withCategory(FocusQueueFilter.categoryOf(action).getKey());
     }
 
     private static String projectIcon(ActionNext action) {
@@ -1245,7 +1307,7 @@ public class FocusedActionServlet extends ClientServlet {
         }
         out.println("<style>");
         out.println(
-                "  .pm-stack { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:8px 0; position:fixed; bottom:8px; left:8px; z-index:9999; }");
+                "  .pm-stack { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:8px 0; position:fixed; bottom:8px; left:8px; z-index:9999; pointer-events:none; }");
         out.println(
                 "  .pm-msg { display:flex; align-items:flex-start; justify-content:space-between; padding:10px 14px; border-radius:4px; font-size:13px; line-height:1.4; width:auto; max-width:min(70ch, calc(100vw - 32px)); animation: fadeOut 4s ease-in-out forwards; }");
         out.println("  @keyframes fadeOut { 0% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }");
@@ -1254,7 +1316,9 @@ public class FocusedActionServlet extends ClientServlet {
         out.println("  .pm-warning { background:#fff8e1; border-left:4px solid #f9a825; color:#6d4c00; }");
         out.println("  .pm-error   { background:#fdecea; border-left:4px solid #c62828; color:#7f0000; }");
         out.println("</style>");
-        out.println("<div class=\"pm-stack\">\n");
+        // The stack sits over the bottom-left of the page (the Left today strip): it lets clicks
+        // through, and goes away once its messages have faded, so it never blocks what's under it.
+        out.println("<div class=\"pm-stack\" id=\"pm-stack\" aria-live=\"polite\">");
         for (org.openimmunizationsoftware.pt.model.PageMessage pageMessage : appReq.getPageMessages()) {
             String typeClass = "pm-info";
             if (pageMessage.getSeverity() == org.openimmunizationsoftware.pt.model.PageMessageSeverity.SUCCESS) {
@@ -1269,6 +1333,10 @@ public class FocusedActionServlet extends ClientServlet {
                     + "</div>");
         }
         out.println("</div>");
+        out.println("<script>(function() { var stack = document.getElementById('pm-stack'); if (!stack) { return; }");
+        out.println("  stack.addEventListener('animationend', function(e) { if (e.target.parentNode === stack) { stack.removeChild(e.target); }");
+        out.println("    if (!stack.children.length && stack.parentNode) { stack.parentNode.removeChild(stack); } });");
+        out.println("  setTimeout(function() { if (stack.parentNode) { stack.parentNode.removeChild(stack); } }, 6000); })();</script>");
     }
 
     private String escapeHtml(String value) {

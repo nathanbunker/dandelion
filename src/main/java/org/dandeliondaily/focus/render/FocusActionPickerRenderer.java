@@ -43,6 +43,18 @@ public class FocusActionPickerRenderer {
                         return actionType;
                 }
 
+                private String category = "";
+
+                /** The Focus queue filter category key (committed, will, might, personal-am, personal-pm, other). */
+                public Row withCategory(String category) {
+                        this.category = category == null ? "" : category;
+                        return this;
+                }
+
+                public String getCategory() {
+                        return category;
+                }
+
                 public Row(int actionNextId, String projectName, String description, Integer estimateMinutes,
                                 int minutesToday, String whenLabel, boolean current, boolean meeting) {
                         this.actionNextId = actionNextId;

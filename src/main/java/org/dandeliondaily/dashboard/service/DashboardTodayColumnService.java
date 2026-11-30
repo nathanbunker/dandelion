@@ -51,6 +51,7 @@ public class DashboardTodayColumnService {
     private static final int BUCKET_WAITING = DashboardActionOrdering.BUCKET_WAITING;
     private static final int BUCKET_WILL_MEET = DashboardActionOrdering.BUCKET_WILL_MEET;
     private static final int BUCKET_END_OF_WORK_DAY = DashboardActionOrdering.BUCKET_END_OF_WORK_DAY;
+    private static final int BUCKET_PERSONAL_AFTERNOON = DashboardActionOrdering.BUCKET_PERSONAL_AFTERNOON;
     private static final int BUCKET_OTHER = DashboardActionOrdering.BUCKET_OTHER;
 
     /**
@@ -396,6 +397,9 @@ public class DashboardTodayColumnService {
                 toActionItems(webUser, dataSession, bucketMap.get(BUCKET_WILL_MEET), "Will Meet"));
         addGroup(groups, "End of Work Day",
                 toActionItems(webUser, dataSession, bucketMap.get(BUCKET_END_OF_WORK_DAY), "End of Work Day"));
+        addGroup(groups, "Personal (Afternoon)",
+                toActionItems(webUser, dataSession, bucketMap.get(BUCKET_PERSONAL_AFTERNOON),
+                        TimeSlot.AFTERNOON.getLabel()));
         addGroup(groups, "Ideas", toActionItems(webUser, dataSession, ideasList, "Ideas"));
         addGroup(groups, "Other", toActionItems(webUser, dataSession, bucketMap.get(BUCKET_OTHER), "Other"));
         return groups;
@@ -432,7 +436,7 @@ public class DashboardTodayColumnService {
             if (action == null) {
                 continue;
             }
-            if (action.isBillable() || action.getTimeSlot() == TimeSlot.MORNING) {
+            if (DashboardActionOrdering.isShownInToday(action)) {
                 filtered.add(action);
             }
         }

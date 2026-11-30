@@ -19,7 +19,6 @@ import org.openimmunizationsoftware.pt.manager.TimeAdder;
 import org.openimmunizationsoftware.pt.model.ProcessStage;
 import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionType;
-import org.openimmunizationsoftware.pt.model.TimeSlot;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
 public class DashboardNextColumnService {
@@ -36,6 +35,7 @@ public class DashboardNextColumnService {
     private static final int BUCKET_WAITING = 7;
     private static final int BUCKET_WILL_MEET = 8;
     private static final int BUCKET_END_OF_WORK_DAY = 9;
+    private static final int BUCKET_PERSONAL_AFTERNOON = DashboardActionOrdering.BUCKET_PERSONAL_AFTERNOON;
     private static final int BUCKET_OTHER = 11;
     private static final TimeZone UTC_TIME_ZONE = TimeZone.getTimeZone("UTC");
     private final PlanAheadDayCapacityService dayCapacityService = new PlanAheadDayCapacityService();
@@ -184,6 +184,8 @@ public class DashboardNextColumnService {
         addSection(sections, "Will Meet", toSelectedDayItems(webUser, dataSession, bucketMap.get(BUCKET_WILL_MEET)));
         addSection(sections, "End of Work Day",
                 toSelectedDayItems(webUser, dataSession, bucketMap.get(BUCKET_END_OF_WORK_DAY)));
+        addSection(sections, "Personal (Afternoon)",
+                toSelectedDayItems(webUser, dataSession, bucketMap.get(BUCKET_PERSONAL_AFTERNOON)));
         addSection(sections, "Other", toSelectedDayItems(webUser, dataSession, bucketMap.get(BUCKET_OTHER)));
 
         // Future: selected-day section rendering can be reused in dedicated planning
@@ -271,7 +273,7 @@ public class DashboardNextColumnService {
             if (action == null) {
                 continue;
             }
-            if (action.isBillable() || action.getTimeSlot() == TimeSlot.MORNING) {
+            if (DashboardActionOrdering.isShownInToday(action)) {
                 filtered.add(action);
             }
         }
@@ -387,10 +389,7 @@ public class DashboardNextColumnService {
             }
         }
         if (!projectAction.isBillable()) {
-            if (projectAction.getTimeSlot() == TimeSlot.MORNING) {
-                return BUCKET_PERSONAL_MORNING;
-            }
-            return 99;
+            return DashboardActionOrdering.getPersonalBucket(projectAction.getTimeSlot());
         }
         String nextActionType = projectAction.getNextActionType();
         if (ProjectNextActionType.OVERDUE_TO.equals(nextActionType)) {

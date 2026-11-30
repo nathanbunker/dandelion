@@ -22,7 +22,6 @@ import org.openimmunizationsoftware.pt.model.ActionTaken;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionType;
 import org.openimmunizationsoftware.pt.model.ProjectStatus;
-import org.openimmunizationsoftware.pt.model.TimeSlot;
 import org.openimmunizationsoftware.pt.model.WebUser;
 import org.openimmunizationsoftware.pt.doa.ActionSetDao;
 import org.openimmunizationsoftware.pt.model.ActionSet;
@@ -58,6 +57,7 @@ public class DashboardCurrentActionService {
     private static final int BUCKET_WAITING = 7;
     private static final int BUCKET_WILL_MEET = 8;
     private static final int BUCKET_END_OF_WORK_DAY = 9;
+    private static final int BUCKET_PERSONAL_AFTERNOON = DashboardActionOrdering.BUCKET_PERSONAL_AFTERNOON;
     private static final int BUCKET_OTHER = 11;
 
     public void handleSelectAction(AppReq appReq) {
@@ -626,7 +626,7 @@ public class DashboardCurrentActionService {
             if (action == null) {
                 continue;
             }
-            if (action.isBillable() || action.getTimeSlot() == TimeSlot.MORNING) {
+            if (DashboardActionOrdering.isShownInToday(action)) {
                 filtered.add(action);
             }
         }
@@ -742,10 +742,7 @@ public class DashboardCurrentActionService {
             return BUCKET_OVERDUE;
         }
         if (!projectAction.isBillable()) {
-            if (projectAction.getTimeSlot() == TimeSlot.MORNING) {
-                return BUCKET_PERSONAL_MORNING;
-            }
-            return 99;
+            return DashboardActionOrdering.getPersonalBucket(projectAction.getTimeSlot());
         }
         String nextActionType = projectAction.getNextActionType();
         if (ProjectNextActionType.OVERDUE_TO.equals(nextActionType)) {

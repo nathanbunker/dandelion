@@ -1692,6 +1692,7 @@ public class DandelionDashboardServlet extends ClientServlet {
                 && !"Overdue".equals(sectionTitle)
                 && !"Personal (Wake)".equals(sectionTitle)
                 && !"Personal (Morning)".equals(sectionTitle)
+                && !"Personal (Afternoon)".equals(sectionTitle)
                 && !"Personal (Afternoon & Evening)".equals(sectionTitle)
                 && !"Other".equals(sectionTitle);
     }

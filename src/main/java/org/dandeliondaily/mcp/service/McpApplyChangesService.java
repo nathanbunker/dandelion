@@ -370,8 +370,9 @@ public class McpApplyChangesService {
         if (personal && slot == null) {
             // Same default as the web's sentence capture; the personal day page reads no part as Afternoon.
             slot = DEFAULT_PERSONAL_TIME_SLOT;
-            pc.warnings.add("timeSlot defaulted to " + slot.getId() + " (personal day page only). Set timeSlot "
-                    + "MORNING to show a personal action in the dashboard's Today column.");
+            pc.warnings.add("timeSlot defaulted to " + slot.getId() + ": the dashboard's Today column shows it "
+                    + "in Personal (Afternoon), after End of Work Day. Set timeSlot MORNING for the morning, or "
+                    + "WAKE or EVENING to keep it on the personal day page only.");
         }
         pc.newTimeSlot = slot;
     }

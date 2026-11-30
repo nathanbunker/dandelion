@@ -438,6 +438,15 @@ Verizon to change our plans") couldn't be put in the Morning and came out "Not o
   WAKE, AFTERNOON and EVENING ones report "Not on Dashboard", which is accurate for the
   Today column. The tool descriptions now say where those show.
 
+**Update (2026-11-30, version 5.19.0, Dandelion action 798569):** AFTERNOON personal
+actions now show in the Today column too, in a new "Personal (Afternoon)" bucket that comes
+after End of Work Day (afternoon means after work). Overdue ones show as well, as Morning's
+do. WAKE, EVENING and no-part personal actions still report "Not on Dashboard". The rule
+lives once in `DashboardActionOrdering.getPersonalBucket`, which the dashboard, the Focus
+queue and the MCP all use. The `apply_changes` and `get_planning_context` descriptions list
+the new bucket, and the warning for a personal `create_action` with no `timeSlot` now says
+the AFTERNOON default puts the action in Personal (Afternoon).
+
 ### I-12: Read and set an action's link (`linkUrl`) through the MCP
 
 **Status:** Partly verified. Fix implemented 2026-10-01 in version 5.10.6 and deployed.

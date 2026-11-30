@@ -97,7 +97,8 @@ public class ApplyChangesTool implements McpTool {
                 + "- order_day: {type, date, actions: [{actionNextId, asOf}, ...]}. Sets the order of work for a "
                 + "day (completionOrder), as the dashboard's up/down buttons do. Order only applies WITHIN a "
                 + "dashboard bucket: the dashboard always shows buckets in a fixed order (Overdue, Start of Work "
-                + "Day, Committed, Will, Personal (Morning), Might, Waiting, Will Meet, End of Work Day, Other), "
+                + "Day, Committed, Will, Personal (Morning), Might, Waiting, Will Meet, End of Work Day, Personal "
+                + "(Afternoon), Other), "
                 + "so listing a Might before a Will doesn't move the Might above the Will. The listed actions go "
                 + "first in their own bucket in the order given; the rest of each bucket follows in its current "
                 + "order. Read the day first with get_planning_context (each action's dashboardBucket, and "
@@ -218,9 +219,10 @@ public class ApplyChangesTool implements McpTool {
 
     /** How part of the day works for personal actions; shared by the description and the schema. */
     static final String TIME_SLOT_HINT = "timeSlot is the part of the day for a PERSONAL action (a project "
-            + "whose bill code isn't billable): WAKE, MORNING, AFTERNOON or EVENING. Only MORNING personal actions "
-            + "show in the dashboard's Today column (bucket \"Personal (Morning)\"); the others show only on the "
-            + "personal day page. Set it whenever you create a personal action; when omitted it defaults to "
+            + "whose bill code isn't billable): WAKE, MORNING, AFTERNOON or EVENING. MORNING and AFTERNOON personal "
+            + "actions show in the dashboard's Today column (buckets \"Personal (Morning)\" and \"Personal "
+            + "(Afternoon)\", the latter after End of Work Day: afternoon means after work); WAKE and EVENING "
+            + "show only on the personal day page. Set it whenever you create a personal action; when omitted it defaults to "
             + "AFTERNOON, with a warning. Rejected on work (billable) actions.";
 
     private Map<String, Object> timeSlotSchema() {

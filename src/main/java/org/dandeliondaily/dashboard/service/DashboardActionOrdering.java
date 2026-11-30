@@ -35,8 +35,10 @@ public final class DashboardActionOrdering {
     public static final int BUCKET_WAITING = 7;
     public static final int BUCKET_WILL_MEET = 8;
     public static final int BUCKET_END_OF_WORK_DAY = 9;
+    /** Personal actions for after work: they follow the End of Work Day items. */
+    public static final int BUCKET_PERSONAL_AFTERNOON = 10;
     public static final int BUCKET_OTHER = 11;
-    /** Not shown in the Today column (non-billable outside the morning slot, or WOULD_LIKE_TO). */
+    /** Not shown in the Today column (personal WAKE, EVENING or no part of day, or WOULD_LIKE_TO). */
     public static final int BUCKET_HIDDEN = 99;
 
     private DashboardActionOrdering() {
@@ -62,6 +64,8 @@ public final class DashboardActionOrdering {
                 return "Will Meet";
             case BUCKET_END_OF_WORK_DAY:
                 return "End of Work Day";
+            case BUCKET_PERSONAL_AFTERNOON:
+                return "Personal (Afternoon)";
             case BUCKET_OTHER:
                 return "Other";
             default:
@@ -188,6 +192,27 @@ public final class DashboardActionOrdering {
         return pa1.getActionNextId() - pa2.getActionNextId();
     }
 
+    /**
+     * The Today bucket for a personal (non-billable) action by its part of the day: MORNING and
+     * AFTERNOON show, WAKE, EVENING and no part do not. Every dashboard and Focus queue reads this,
+     * so which personal actions show can't drift between them.
+     */
+    public static int getPersonalBucket(TimeSlot timeSlot) {
+        if (timeSlot == TimeSlot.MORNING) {
+            return BUCKET_PERSONAL_MORNING;
+        }
+        if (timeSlot == TimeSlot.AFTERNOON) {
+            return BUCKET_PERSONAL_AFTERNOON;
+        }
+        return BUCKET_HIDDEN;
+    }
+
+    /** True when an action can be in the Today column: billable, or personal in a shown part of the day. */
+    public static boolean isShownInToday(ActionNext action) {
+        return action != null
+                && (action.isBillable() || getPersonalBucket(action.getTimeSlot()) != BUCKET_HIDDEN);
+    }
+
     public static int getCompletionBucket(ActionNext projectAction, WebUser webUser) {
         if (projectAction == null) {
             return BUCKET_HIDDEN;
@@ -206,10 +231,7 @@ public final class DashboardActionOrdering {
             return BUCKET_OVERDUE;
         }
         if (!projectAction.isBillable()) {
-            if (projectAction.getTimeSlot() == TimeSlot.MORNING) {
-                return BUCKET_PERSONAL_MORNING;
-            }
-            return BUCKET_HIDDEN;
+            return getPersonalBucket(projectAction.getTimeSlot());
         }
         String nextActionType = projectAction.getNextActionType();
         if (ProjectNextActionType.OVERDUE_TO.equals(nextActionType)) {

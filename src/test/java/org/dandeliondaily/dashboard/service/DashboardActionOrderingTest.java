@@ -9,6 +9,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionType;
+import org.openimmunizationsoftware.pt.model.TimeSlot;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
 public class DashboardActionOrderingTest {
@@ -72,6 +73,28 @@ public class DashboardActionOrderingTest {
         personal.setBillable(false);
         Assert.assertEquals("Not on Dashboard", DashboardActionOrdering.getBucketLabel(
                 DashboardActionOrdering.getCompletionBucket(personal, webUser)));
+    }
+
+    @Test
+    public void personalMorningAndAfternoonShowAfternoonAfterEndOfWorkDay() {
+        ActionNext personal = action(3, ProjectNextActionType.WILL, 0);
+        personal.setBillable(false);
+        personal.setTimeSlot(TimeSlot.MORNING);
+        Assert.assertEquals("Personal (Morning)", DashboardActionOrdering.getBucketLabel(
+                DashboardActionOrdering.getCompletionBucket(personal, webUser)));
+        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal));
+
+        personal.setTimeSlot(TimeSlot.AFTERNOON);
+        int afternoon = DashboardActionOrdering.getCompletionBucket(personal, webUser);
+        Assert.assertEquals("Personal (Afternoon)", DashboardActionOrdering.getBucketLabel(afternoon));
+        Assert.assertTrue(afternoon > DashboardActionOrdering.BUCKET_END_OF_WORK_DAY);
+        Assert.assertTrue(afternoon < DashboardActionOrdering.BUCKET_OTHER);
+        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal));
+
+        personal.setTimeSlot(TimeSlot.EVENING);
+        Assert.assertEquals(DashboardActionOrdering.BUCKET_HIDDEN,
+                DashboardActionOrdering.getCompletionBucket(personal, webUser));
+        Assert.assertFalse(DashboardActionOrdering.isShownInToday(personal));
     }
 
     private ActionNext action(int id, String type, int completionOrder) {
