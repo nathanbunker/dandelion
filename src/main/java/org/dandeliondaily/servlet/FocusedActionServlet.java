@@ -1200,6 +1200,11 @@ public class FocusedActionServlet extends ClientServlet {
         String displaySize = appReq.getDisplaySize();
         out.println("    <link rel=\"stylesheet\" type=\"text/css\" href=\"CssServlet?displaySize=" + displaySize
                 + "&displayColor=" + WebEscaper.urlEncode(displayColor) + "\" />");
+        // Installable as its own app window ("Dandelion Focus"), so new tabs from other links don't land on it.
+        out.println("    <link rel=\"manifest\" href=\"manifest.json\">");
+        out.println("    <link rel=\"icon\" href=\"favicon.ico\" sizes=\"any\">");
+        out.println("    <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"favicon-32x32.png\">");
+        out.println("    <link rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"app-icon-192.png\">");
         out.println("  </head>");
         out.println("  <body>");
         renderPageMessages(out, appReq);

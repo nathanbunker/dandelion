@@ -158,3 +158,12 @@ needs offline use.
   meeting reminders with Join, agent launch without the browser prompt, or something else?
 - Is this desktop-only for you, or should it work for other Dandelion users too (that affects
   signing and updates)?
+
+### Done in 5.19.2
+
+- `src/main/webapp/manifest.json`: "Dandelion Focus", start `FocusedActionServlet`, scope `./` (all
+  Dandelion pages stay in the app window), standalone.
+- `app-icon-192.png` / `app-icon-512.png`: the favicon dandelion (cut from `docs/Favicon source.png`)
+  set in a white circle with a thin grey ring, so it reads on light and dark taskbars.
+- The Focused page head links the manifest and the favicons (it had no icon links before).
+- After deploying, reinstall the app (or uninstall and install again) to pick up the new name and icon.
