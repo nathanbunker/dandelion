@@ -1,6 +1,19 @@
 ## Exploration: Focused Action as a Windows desktop app
 
-Status: **exploration only, no decision yet.** Started from action 798667 (2026-12-01).
+Status: **Decided 2026-12-01: start with option A (installed web app).** Started from action 798667.
+
+### Decision (Nathan, 2026-12-01)
+
+The real annoyance: two Chrome windows are open, one on a screen dedicated to time and Focus. That
+window is always the last one touched, so every link opened anywhere lands as a new tab in it and
+covers the working spot. As an installed app, the Focused page is no longer a Chrome window, so new
+tabs go to the one remaining Chrome window on the other screen. The app window stays where it's left.
+
+- **Not needed now:** always-on-top (keeping it on its own screen is enough), the PiP mini card,
+  and hotkeys (clicking is fine; hotkeys are maybe later).
+- Options B/C/D stay on file below in case integration needs come up later.
+- Steps: install it today (works without code), then ship a small `manifest.json` so it installs
+  with the Dandelion name and icon and opens straight to Focus.
 
 ### The idea, in Nathan's words
 
