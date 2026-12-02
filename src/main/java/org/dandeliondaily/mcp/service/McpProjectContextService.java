@@ -33,6 +33,8 @@ public class McpProjectContextService {
     private static final int MAX_RECENT_NARRATIVES = 20;
 
     private final ProjectAiNoteService aiNoteService = new ProjectAiNoteService();
+    private final org.dandeliondaily.shared.service.LinkedProjectShareService linkedProjectShareService =
+            new org.dandeliondaily.shared.service.LinkedProjectShareService();
 
     public Map<String, Object> getProjectContext(Session session, int workspaceId, int projectId,
             WebUser webUser) {
@@ -58,6 +60,9 @@ public class McpProjectContextService {
         result.put("tags", loadTagNames(session, projectId));
         if (!sharedRead) {
             result.putAll(new org.dandeliondaily.sessions.service.ProjectFolderService().describe(session, projectId));
+            result.put("linkedProjects", linkedProjectShareService.describeLinks(session, webUser, project));
+        } else {
+            result.put("linkedPrivateProjects", loadLinkedPrivateProjects(session, workspaceId, project));
         }
         result.put("recentActionTaken", loadRecentActionTakenList(session, projectId));
         result.put("openActions", loadOpenActionsList(session, projectId, webUser, !sharedRead));
@@ -66,6 +71,27 @@ public class McpProjectContextService {
         result.put("recentNarratives", loadRecentNarrativesList(session, projectId));
         result.put("aiThoughts", loadAiThoughtsList(session, projectId));
         return result;
+    }
+
+    /** The caller's own open private projects in this workspace that link to {@code sharedProject}. */
+    private List<Map<String, Object>> loadLinkedPrivateProjects(Session session, int workspaceId,
+            Project sharedProject) {
+        @SuppressWarnings("unchecked")
+        List<Project> candidates = session.createQuery("from Project p where p.workspaceId = :workspaceId"
+                + " and p.linkedPatchWorkspaceId = :sharedWorkspaceId order by p.projectName")
+                .setParameter("workspaceId", Integer.valueOf(workspaceId))
+                .setParameter("sharedWorkspaceId", sharedProject.getWorkspaceId())
+                .list();
+        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
+        for (Project project : linkedProjectShareService.listPrivateProjectsReaching(session, sharedProject,
+                candidates)) {
+            Map<String, Object> item = new LinkedHashMap<String, Object>();
+            item.put("projectId", Integer.valueOf(project.getProjectId()));
+            item.put("projectName", project.getProjectName());
+            item.put("projectStatus", project.getProjectStatus());
+            list.add(item);
+        }
+        return list;
     }
 
     private List<Map<String, Object>> loadAiThoughtsList(Session session, int projectId) {

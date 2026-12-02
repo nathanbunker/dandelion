@@ -1,5 +1,6 @@
 package org.dandeliondaily.projecthealth.service;
 
+import org.dandeliondaily.shared.service.LinkedProjectShareService;
 import org.dandeliondaily.shared.service.LinkedMeetingService;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
@@ -1425,27 +1426,19 @@ public class ProjectHealthPageService {
         return projectsById;
     }
 
+    /**
+     * The caller's private projects (among {@code candidateById}) that link to
+     * the shared project through any link type: direct, by tag, or an
+     * all-projects link to its workspace.
+     */
     private List<Project> loadLinkedPrivateProjectsForSharedProject(Session dataSession, int sharedProjectId,
             Map<Integer, Project> candidateById) {
-        List<Project> linkedProjects = new ArrayList<Project>();
         if (candidateById == null || candidateById.isEmpty()) {
-            return linkedProjects;
+            return new ArrayList<Project>();
         }
-
-        ProjectPatchLinkDao patchLinkDao = new ProjectPatchLinkDao(dataSession);
-        List<ProjectPatchLink> links = patchLinkDao.listDirectLinksForPatchProject(sharedProjectId);
-        Map<Integer, Project> linkedById = new LinkedHashMap<Integer, Project>();
-        for (ProjectPatchLink link : links) {
-            if (link == null) {
-                continue;
-            }
-            Project privateProject = candidateById.get(Integer.valueOf(link.getPrivateProjectId()));
-            if (privateProject != null) {
-                linkedById.put(Integer.valueOf(privateProject.getProjectId()), privateProject);
-            }
-        }
-        linkedProjects.addAll(linkedById.values());
-        return linkedProjects;
+        Project sharedProject = (Project) dataSession.get(Project.class, Integer.valueOf(sharedProjectId));
+        return new LinkedProjectShareService().listPrivateProjectsReaching(dataSession, sharedProject,
+                new ArrayList<Project>(candidateById.values()));
     }
 
     public String updateLastReviewNow(AppReq appReq, int projectId) {

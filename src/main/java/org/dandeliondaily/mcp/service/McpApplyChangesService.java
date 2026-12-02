@@ -17,6 +17,7 @@ import org.dandeliondaily.shared.service.ActionCompletionService.CompletionTime;
 import org.dandeliondaily.shared.service.ActionDescriptionGuide;
 import org.dandeliondaily.shared.service.ActionNotesService;
 import org.dandeliondaily.shared.service.LinkedMeetingService;
+import org.dandeliondaily.shared.service.LinkedProjectShareService;
 import org.dandeliondaily.shared.service.SharedActionSiblings;
 import org.hibernate.LockMode;
 import org.hibernate.Query;
@@ -63,6 +64,7 @@ public class McpApplyChangesService {
     private final ActionNotesService actionNotesService = new ActionNotesService();
     private final LinkedMeetingService linkedMeetingService = new LinkedMeetingService();
     private final McpProjectMutationService projectMutationService = new McpProjectMutationService();
+    private final LinkedProjectShareService linkedProjectShareService = new LinkedProjectShareService();
 
     public Map<String, Object> applyChanges(Session session, int workspaceId, WebUser webUser, String agentName,
             List<JsonNode> changeNodes) {
@@ -142,7 +144,7 @@ public class McpApplyChangesService {
             } else if ("create_action".equals(pc.type)) {
                 applyCreate(session, webUser, pc, resultItem);
             } else if ("update_action".equals(pc.type)) {
-                applyUpdate(session, webUser, pc);
+                applyUpdate(session, webUser, pc, resultItem);
             } else if ("reschedule_action".equals(pc.type)) {
                 applyReschedule(session, pc);
             } else if ("split_action".equals(pc.type)) {
@@ -220,7 +222,7 @@ public class McpApplyChangesService {
                     "performedBy", "timeSlot",
                     "newActions", "date",
                     "actions", "ref", "name", "billCode", "tags", "currentFocus", "allowDuplicate",
-                    "projectHandle")));
+                    "projectHandle", "linkedProjectIds", "addLinkedProjectIds")));
         } catch (McpToolException e) {
             pc.error = e.getMessage() + " Use upsert_linked_meeting for meeting source fields.";
             return pc;
@@ -237,7 +239,7 @@ public class McpApplyChangesService {
                     previousProjects);
             pc.error = pc.projectDraft.error;
         } else if ("create_action".equals(type)) {
-            validateCreate(session, workspaceId, item, pc);
+            validateCreate(session, workspaceId, webUser, item, pc);
         } else if ("update_action".equals(type)) {
             validateUpdate(session, workspaceId, webUser, item, pc);
         } else if ("reschedule_action".equals(type)) {
@@ -293,7 +295,8 @@ public class McpApplyChangesService {
         }
     }
 
-    private void validateCreate(Session session, int workspaceId, JsonNode item, PreparedChange pc) {
+    private void validateCreate(Session session, int workspaceId, WebUser webUser, JsonNode item,
+            PreparedChange pc) {
         if (item.has("projectId") && item.has("projectRef")) {
             pc.error = "Use either \"projectId\" or \"projectRef\", not both.";
             return;
@@ -375,6 +378,40 @@ public class McpApplyChangesService {
                     + "WAKE or EVENING to keep it on the personal day page only.");
         }
         pc.newTimeSlot = slot;
+        if (item.has("linkedProjectIds")) {
+            if (project.getWorkspaceId() == null || project.getWorkspaceId().intValue() != workspaceId) {
+                pc.error = "\"linkedProjectIds\" needs a project in this workspace that links to shared projects.";
+                return;
+            }
+            pc.linkedProjects = parseLinkedProjects(session, webUser, project, item, "linkedProjectIds", pc);
+        }
+    }
+
+    /**
+     * Reads a list of shared project ids that {@code privateProject} links to (directly, by tag or
+     * to its whole shared workspace). Sets pc.error when one can't be used.
+     */
+    private List<Project> parseLinkedProjects(Session session, WebUser webUser, Project privateProject,
+            JsonNode item, String field, PreparedChange pc) {
+        JsonNode node = item.get(field);
+        if (node == null || !node.isArray() || node.size() == 0) {
+            pc.error = "\"" + field + "\" must be a non-empty array of project ids.";
+            return null;
+        }
+        List<Integer> ids = new ArrayList<Integer>();
+        for (JsonNode id : node) {
+            if (!id.isIntegralNumber() || !id.canConvertToInt()) {
+                pc.error = "\"" + field + "\" must contain project ids (integers).";
+                return null;
+            }
+            ids.add(Integer.valueOf(id.intValue()));
+        }
+        try {
+            return linkedProjectShareService.requireTargets(session, webUser, privateProject, ids);
+        } catch (IllegalArgumentException e) {
+            pc.error = field + ": " + e.getMessage();
+            return null;
+        }
     }
 
     /** The part of the day a personal action gets when none is given, as the web's capture does. */
@@ -420,7 +457,7 @@ public class McpApplyChangesService {
         // occurrence, not the template, so those are allowed on template-generated instances (I-12).
         boolean instanceAllowed = !item.has("description") && !item.has("nextActionType")
                 && !item.has("estimateMinutes") && !item.has("projectId") && !item.has("projectRef")
-                && !item.has("performedBy");
+                && !item.has("performedBy") && !item.has("addLinkedProjectIds");
         if (!resolveAndCheckAction(session, workspaceId, item, pc, instanceAllowed)) {
             return;
         }
@@ -527,8 +564,32 @@ public class McpApplyChangesService {
                 return;
             }
         }
+        if (item.has("addLinkedProjectIds")) {
+            if (pc.hasProjectChange) {
+                pc.error = "Move the action and share it in separate changes, not together.";
+                return;
+            }
+            ProjectNextActionStatus status = pc.action.getNextActionStatus();
+            if (status == ProjectNextActionStatus.COMPLETED || status == ProjectNextActionStatus.CANCELLED) {
+                pc.error = "Only an open action can be shared with linked projects.";
+                return;
+            }
+            pc.addLinkedProjects = parseLinkedProjects(session, webUser, pc.project, item, "addLinkedProjectIds", pc);
+            if (pc.error != null) {
+                return;
+            }
+            for (ActionNext sibling : SharedActionSiblings.resolve(session, pc.action)) {
+                for (Project target : pc.addLinkedProjects) {
+                    if (sibling.getProjectId() == target.getProjectId()) {
+                        pc.warnings.add("Already shared with " + target.getProjectName() + " (action #"
+                                + sibling.getActionNextId() + "); no new copy.");
+                    }
+                }
+            }
+        }
         if (!pc.hasDescription && !pc.hasActionType && !pc.hasEstimate && !pc.hasNotes && !pc.hasAddNote
-                && !pc.hasLinkUrl && !pc.hasProjectChange && !pc.hasPerformedBy && !pc.hasTimeSlot) {
+                && !pc.hasLinkUrl && !pc.hasProjectChange && !pc.hasPerformedBy && !pc.hasTimeSlot
+                && pc.addLinkedProjects == null) {
             pc.error = "At least one update field, including projectId or projectRef, must be provided.";
         }
     }
@@ -726,7 +787,7 @@ public class McpApplyChangesService {
             followUp.index = pc.index;
             followUp.type = "create_action";
             followUp.preceding = pc.preceding;
-            validateCreate(session, workspaceId, createItem, followUp);
+            validateCreate(session, workspaceId, webUser, createItem, followUp);
             if (followUp.error != null) {
                 pc.error = "followUp: " + followUp.error;
                 return;
@@ -884,12 +945,37 @@ public class McpApplyChangesService {
     private void applyCreate(Session session, WebUser webUser, PreparedChange pc,
             Map<String, Object> resultItem) {
         ActionNext action = buildCreatedAction(session, webUser, pc, pc.project);
-        ActionSet actionSet = new ActionSetDao(session).createActionSet(webUser, ActionSetType.STANDARD);
+        ActionSet actionSet = new ActionSetDao(session).createActionSet(webUser,
+                pc.linkedProjects == null ? ActionSetType.STANDARD : ActionSetType.SHARED);
         action.setActionSet(actionSet);
         actionNotesService.initialize(action, pc.newNotes);
         session.save(action);
         pc.action = action;
         resultItem.put("createdActionNextId", Integer.valueOf(action.getActionNextId()));
+        if (pc.linkedProjects != null) {
+            final Session builderSession = session;
+            final WebUser builderUser = webUser;
+            final PreparedChange spec = pc;
+            pc.linkedCopies = linkedProjectShareService.share(session, webUser, action, pc.linkedProjects,
+                    new LinkedProjectShareService.CopyBuilder() {
+                        public ActionNext build(Project project) {
+                            return buildCreatedAction(builderSession, builderUser, spec, project);
+                        }
+                    }, pc.newNotes);
+            resultItem.put("linkedActions", describeLinkedCopies(pc.linkedCopies));
+        }
+    }
+
+    private static List<Map<String, Object>> describeLinkedCopies(List<ActionNext> copies) {
+        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
+        for (ActionNext copy : copies) {
+            Map<String, Object> item = new LinkedHashMap<String, Object>();
+            item.put("actionNextId", Integer.valueOf(copy.getActionNextId()));
+            item.put("projectId", Integer.valueOf(copy.getProjectId()));
+            item.put("projectName", copy.getProject() == null ? null : copy.getProject().getProjectName());
+            list.add(item);
+        }
+        return list;
     }
 
     /** A new, unsaved action from a validated create_action, for {@code project}; no action set or notes yet. */
@@ -924,7 +1010,8 @@ public class McpApplyChangesService {
         return action;
     }
 
-    private void applyUpdate(Session session, WebUser webUser, PreparedChange pc) {
+    private void applyUpdate(Session session, WebUser webUser, PreparedChange pc,
+            Map<String, Object> resultItem) {
         ActionNext action = pc.action;
         if (pc.hasDescription) {
             action.setNextDescription(pc.description);
@@ -974,6 +1061,12 @@ public class McpApplyChangesService {
             action.setNextChangeDate(McpActionContextSupport.truncatedNow());
         }
         session.update(action);
+        if (pc.addLinkedProjects != null) {
+            // After the other fields, so each copy starts from the updated action and its notes.
+            pc.linkedCopies = linkedProjectShareService.share(session, webUser, action, pc.addLinkedProjects,
+                    linkedProjectShareService.copyOf(session, webUser, action), actionNotesService.read(action));
+            resultItem.put("linkedActions", describeLinkedCopies(pc.linkedCopies));
+        }
     }
 
     private void applyReschedule(Session session, PreparedChange pc) {
@@ -1177,7 +1270,17 @@ public class McpApplyChangesService {
                     : "Set part of day to " + pc.timeSlot.getLabel();
             changeReason = changeReason == null ? slotReason : changeReason + "; " + slotReason;
         }
+        if (pc.linkedCopies != null && !pc.linkedCopies.isEmpty()) {
+            String shareReason = "Shared with linked projects as " + describeCreatedIds(pc.linkedCopies);
+            changeReason = changeReason == null ? shareReason : changeReason + "; " + shareReason;
+        }
         writeChangeLog(webUser, agentName, pc.action, pc.project, pc.type, changeReason);
+        if (pc.linkedCopies != null) {
+            for (ActionNext copy : pc.linkedCopies) {
+                writeChangeLog(webUser, agentName, copy, copy.getProject(), "create_action",
+                        "Linked-project copy of action #" + pc.action.getActionNextId());
+            }
+        }
     }
 
     private String describeCreatedIds(List<ActionNext> createdActions) {
@@ -1387,6 +1490,10 @@ public class McpApplyChangesService {
         String newLinkUrl;
         String newPerformedBy;
         TimeSlot newTimeSlot;
+        /** Shared projects to record a new or existing action on, as one SHARED action set. */
+        List<Project> linkedProjects;
+        List<Project> addLinkedProjects;
+        List<ActionNext> linkedCopies;
 
         // update_action (presence flags)
         boolean hasDescription;

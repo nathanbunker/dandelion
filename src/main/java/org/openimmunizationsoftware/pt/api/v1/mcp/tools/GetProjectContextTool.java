@@ -28,7 +28,12 @@ public class GetProjectContextTool implements McpTool {
                 + "narratives. Open actions include completionOrder, priorityLevel, timeSlot (part of day for personal "
                 + "actions, else null), and the dashboardBucket they fall in on their scheduled day. Accepts projects in the client workspace and the authenticated user's "
                 + "active shared-workspace memberships. Cross-workspace reads omit linked-meeting snapshots and "
-                + "sibling-project identities; discovery grants no additional write permission. Read-only.";
+                + "sibling-project identities; discovery grants no additional write permission. A private project "
+                + "lists linkedProjects: each link to a shared workspace (linkType DIRECT_PROJECT, PATCH_TAG or "
+                + "PATCH_ALL) with the open shared projects it currently resolves to (id, name, externalSourceKey, "
+                + "externalProjectId, primaryFolder) and canShareActions; use those ids as apply_changes "
+                + "linkedProjectIds. A shared project lists linkedPrivateProjects: your own private projects in "
+                + "this workspace that link to it. Read-only.";
     }
 
     @Override

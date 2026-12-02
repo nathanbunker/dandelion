@@ -52,16 +52,20 @@ public class ApplyChangesTool implements McpTool {
                 + "project unless allowDuplicate is true, and refs/handles/names must be unambiguous in the batch. "
                 + "A later create_action or update_action may use projectRef instead of projectId.\n"
                 + "- create_action: {type, projectId | projectRef, description, nextActionType?, scheduledDate?, "
-                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, performedBy?, timeSlot?}. projectRef must name an earlier "
-                + "create_project in this batch. " + TIME_SLOT_HINT + " Each independent action gets its own STANDARD action set "
+                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, performedBy?, timeSlot?, linkedProjectIds?}. "
+                + "projectRef must name an earlier create_project in this batch. " + TIME_SLOT_HINT + " Each independent action gets its own STANDARD action set "
                 + "so completed work can be attributed; batch atomicity does not group unrelated actions. "
+                + LINKED_PROJECTS_HINT + " "
                 + "Writing the description (create_action, followUp, split_action newActions): "
                 + ActionDescriptionGuide.DESCRIPTION_HINT + " estimateMinutes defaults to "
                 + ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES + " when omitted; it is the person's attention "
                 + "time, not elapsed or agent time. The result carries \"warnings\" for descriptions over "
                 + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with the project name.\n"
                 + "- update_action: {type, actionNextId, asOf, description?, nextActionType?, estimateMinutes?, "
-                + "notes?, addNote?, linkUrl?, performedBy?, timeSlot?, projectId?, projectRef?}. Only fields present are changed; projectId or "
+                + "notes?, addNote?, linkUrl?, performedBy?, timeSlot?, projectId?, projectRef?, addLinkedProjectIds?}. Only fields "
+                + "present are changed. addLinkedProjectIds shares an open private action with more of its project's "
+                + "linked shared projects (same rules as linkedProjectIds; a project it is already on is skipped "
+                + "with a warning; not with a move or on a template-generated action). projectId or "
                 + "projectRef moves an open, non-template, non-shared action to an open private project. Its "
                 + "linked meeting follows the action; recorded time stays billed to its original project. Moves "
                 + "are rejected while its current entry may be a running timer or if another action change in "
@@ -169,6 +173,10 @@ public class ApplyChangesTool implements McpTool {
                                 + "create_action and update_action (not on template-generated actions: set it on the "
                                 + "template)."),
                         "timeSlot", timeSlotSchema(),
+                        "linkedProjectIds", McpSchema.array("For create_action: shared projects to record the "
+                                + "action on as well. " + LINKED_PROJECTS_HINT, McpSchema.integer(null)),
+                        "addLinkedProjectIds", McpSchema.array("For update_action: shared projects to add an "
+                                + "existing open action to, as a linked-project action.", McpSchema.integer(null)),
                         "reason", McpSchema.string("Optional reason, for remove_action."),
                         "completedAt", McpSchema.string(
                                 "ISO-8601 instant when the work finished (the end of the time entry, not the "
@@ -216,6 +224,16 @@ public class ApplyChangesTool implements McpTool {
                         "changes", McpSchema.array("Up to 25 changes, applied atomically.", changeItem)),
                 "changes");
     }
+
+    /** How linked-project (shared) actions are created; shared by the description and the schema. */
+    static final String LINKED_PROJECTS_HINT = "linkedProjectIds makes a linked-project action, as the dashboard's "
+            + "\"Private / Shared: ...\" capture does: the action in projectId (a private project in this workspace) "
+            + "plus one copy on each listed shared project, joined by one SHARED action set so notes, completion and "
+            + "follow-ups stay together. Each id must be an open shared project the private project links to "
+            + "(directly, by tag, or through an all-projects link to its shared workspace), and you must be an "
+            + "active member of that workspace; get_project_context on the private project lists them under "
+            + "linkedProjects. The result's linkedActions lists the copies. Work vs. personal and the bill code "
+            + "come from the private action; Start on it opens the shared project's folder.";
 
     /** How part of the day works for personal actions; shared by the description and the schema. */
     static final String TIME_SLOT_HINT = "timeSlot is the part of the day for a PERSONAL action (a project "

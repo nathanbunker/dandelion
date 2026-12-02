@@ -408,6 +408,29 @@ double submit in the create or "add note" flow. 796172 was removed through the M
 
 ## Ideas
 
+### I-14: Create and manage shared (linked-project) actions through the MCP
+
+**Status:** Fix implemented 2026-12-02 in version 5.20.0. Not yet deployed to production.
+**Raised:** 2026-11-30 (Dandelion action 798619). Claude had to use the browser to create the
+Bridge / Nigeria action (798617 private / 798618 Nigeria).
+
+**Fix (5.20.0):**
+
+- `create_action` takes `linkedProjectIds`: the action in a private project plus one copy on
+  each listed shared project, joined by one SHARED action set, as the dashboard's
+  "Private / Shared: ..." capture does. `update_action` takes `addLinkedProjectIds` to share an
+  existing open action. Each id must be an open shared project the private project reaches
+  through a DIRECT_PROJECT, PATCH_TAG or PATCH_ALL link, and the user must be an active member
+  of that shared workspace. The result's `linkedActions` lists the copies.
+- `get_project_context` on a private project returns `linkedProjects` (each link and the shared
+  projects it resolves to now, with external ids and primary folder); on a shared project it
+  returns `linkedPrivateProjects`.
+- Project Health's shared page counted only direct links for the private target, so a PATCH_ALL
+  project showed "none linked" and adding a direct link was refused. It now resolves every link
+  type through the same `LinkedProjectShareService`.
+- Not built: `get_topic_context`, and an InteropHub URL (the synced `externalProjectId`, e.g.
+  `PRJ-214`, isn't the InteropHub topic id).
+
 ### I-13: Read and set a personal action's part of the day (`timeSlot`) through the MCP
 
 **Status:** Fix implemented 2026-11-30 in version 5.18.5; deployed to production

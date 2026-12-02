@@ -1268,8 +1268,9 @@ public class ProjectHealthServlet extends ClientServlet {
 
         ProjectPatchLinkDao dao = new ProjectPatchLinkDao(dataSession);
         if (dao.patchAllLinkExists(privateProjectId.intValue())) {
+            // Its all-projects link already reaches every project in this workspace.
             redirectToProjectHealth(appReq, projectId, patchTagKey, privateProjectId,
-                    "Remove the all-projects link before adding direct project links.", true);
+                    "Private project already linked through its all-projects link.", false);
             return;
         }
         if (dao.directLinkExists(privateProjectId.intValue(), projectId.intValue())) {

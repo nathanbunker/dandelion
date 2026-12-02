@@ -1,5 +1,12 @@
 # Topic Folders and Linked Topics in MCP — Proposal
 
+> **Status (2026-12-02, 5.20.0).** Part 1 is replaced by project folders: a topic project's primary folder is set
+> with `update_project_folders` (e.g. Nigeria 49128 → `aira:Emerging Standards/Building Bridges/Nigeria`), and
+> Start/Folder on a shared action opens it (5.19.1). Parts 2 and 3 are built, with these differences:
+> `linkedTopics` is named `linkedProjects`, `topicProjectIds` is `linkedProjectIds`, and `addTopicProjectIds` is
+> `addLinkedProjectIds` (see "As built" below). `get_topic_context` and an `interopHubUrl` are not built: the
+> synced topics' `externalProjectId` (e.g. `PRJ-214`) is not the InteropHub topic id, so no URL can be derived yet.
+
 ## Purpose
 
 Give each shared topic a single working folder that people and agents can find from Dandelion, so an agent can
@@ -165,7 +172,24 @@ This is the main input for agent preparation work.
 
 ---
 
+### As built (5.20.0)
+
+`get_project_context` on a private project returns `linkedProjects`: one entry per link (`linkType` DIRECT_PROJECT,
+PATCH_TAG or PATCH_ALL, `sharedWorkspaceId`, `sharedWorkspaceName`, `tag` for a tag link, `canShareActions`) with
+the open shared projects it resolves to now (`projectId`, `projectName`, `projectStatus`, `externalSourceKey`,
+`externalProjectId`, `primaryFolder`). On a shared project it returns `linkedPrivateProjects`: the caller's private
+projects in the MCP client's workspace that reach it through any link type. Both use `LinkedProjectShareService`,
+which Project Health's shared page also uses, so a PATCH_ALL link now counts as linked there (before, only direct
+links did, which showed "none linked" for Building Bridges).
+
 ## Proposal Part 3: MCP Write Support
+
+**As built (5.20.0):** `create_action` takes `linkedProjectIds` and `update_action` takes `addLinkedProjectIds`.
+Both go through `LinkedProjectShareService`: each id must be an open shared project the private project reaches
+(direct, tag or all-projects link) in an active shared workspace the user is an active member of. The private action
+and its copies share one SHARED action set; a STANDARD action being shared gets a new SHARED set. Copies are owned
+by the user; bill code and work vs. personal come from the private copy. The result's `linkedActions` lists the
+copies, and the change log records each.
 
 Extend `create_action` in `apply_changes` with an optional `topicProjectIds` list. When present, Dandelion creates the
 action in the private project and records it on each listed shared topic through a `SHARED` action set, as the UI
