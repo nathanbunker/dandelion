@@ -410,7 +410,12 @@ double submit in the create or "add note" flow. 796172 was removed through the M
 
 ### I-14: Create and manage shared (linked-project) actions through the MCP
 
-**Status:** Fix implemented 2026-12-02 in version 5.20.0. Not yet deployed to production.
+**Status:** Fix implemented 2026-12-02 in version 5.20.0; deployed to production 2026-12-02 and verified
+through the production MCP: `get_project_context` 48707 lists the PATCH_ALL link with 44 open projects (Nigeria
+with its folder); 49128 lists Building Bridges under `linkedPrivateProjects`; a bad `linkedProjectIds` is rejected
+with nothing applied; `addLinkedProjectIds` shared 798623 and 798625 with Nigeria (copies 798742, 798743, with
+notes, dates and link). Start opening the Nigeria folder follows from `ActionFolders` (one linked project with a
+primary folder) and still needs a click to confirm. The create path (`linkedProjectIds`) is not yet used on production.
 **Raised:** 2026-11-30 (Dandelion action 798619). Claude had to use the browser to create the
 Bridge / Nigeria action (798617 private / 798618 Nigeria).
 
