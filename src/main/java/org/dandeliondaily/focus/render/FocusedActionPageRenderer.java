@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import org.dandeliondaily.dashboard.service.ProjectDisplayLabelService;
 import org.dandeliondaily.shared.render.ActionEditorRenderer;
+import org.dandeliondaily.shared.render.ActionRescheduleRenderer;
 import org.dandeliondaily.focus.service.FocusQueueFilter;
 import org.dandeliondaily.shared.render.QuickCaptureRenderer;
 import org.dandeliondaily.shared.render.ActionThreadView;
@@ -18,6 +19,7 @@ public class FocusedActionPageRenderer {
         private static final String SWITCH_URL_PREFIX = "FocusedActionServlet?action=switchAction&completingActionNextId=";
 
         private final ActionEditorRenderer actionEditorRenderer = new ActionEditorRenderer();
+        private final ActionRescheduleRenderer actionRescheduleRenderer = new ActionRescheduleRenderer();
         private final QuickCaptureRenderer quickCaptureRenderer = new QuickCaptureRenderer();
         private final FocusActionPickerRenderer pickerRenderer = new FocusActionPickerRenderer();
         private final FocusActionSearchRenderer searchRenderer = new FocusActionSearchRenderer("FocusedActionServlet");
@@ -452,25 +454,7 @@ public class FocusedActionPageRenderer {
                 out.println("        </div>");
                 launcherRenderer.renderScript(out, launcher);
 
-                out.println("        <div id=\"faRescheduleModal\" class=\"fa-modal-overlay\" onclick=\"faCloseModalOnOverlay(event, this)\">");
-                out.println("          <div class=\"fa-modal fa-reschedule-modal\" onclick=\"event.stopPropagation()\">");
-                out.println("            <div class=\"fa-modal-head\">");
-                out.println("              <h3 class=\"fa-modal-title\">Reschedule Action</h3>");
-                out.println("              <button type=\"button\" class=\"fa-modal-close\" onclick=\"faCloseModal('faRescheduleModal')\">&times;</button>");
-                out.println("            </div>");
-                out.println("            <div class=\"fa-modal-body\">");
-                out.println("              <div class=\"fa-modal-field\">");
-                out.println("                <label for=\"faRescheduleDate\">New Date (today or future)</label>");
-                out.println("                <input type=\"date\" id=\"faRescheduleDate\" />");
-                out.println("              </div>");
-                out.println("              <div class=\"fa-modal-actions\">");
-                out.println("                <button type=\"button\" class=\"fa-primary-btn\" onclick=\"faSubmitReschedule()\">Apply</button>");
-                out.println("                <button type=\"button\" class=\"fa-secondary-btn\" onclick=\"faCloseModal('faRescheduleModal')\">Cancel</button>");
-                out.println("              </div>");
-                out.println("            </div>");
-                out.println("          </div>");
-                out.println("        </div>");
-
+                actionRescheduleRenderer.render(out, appReq);
                 actionEditorRenderer.render(out, appReq, editorOpenActionNextId, "FocusedActionServlet");
 
                 if (wrapUp) {
@@ -602,41 +586,15 @@ public class FocusedActionPageRenderer {
                 out.println("        });");
                 out.println("      });");
                 out.println("  }");
-                out.println("  function faGetTodayISO() { var d = new Date(); var y = d.getFullYear(); var m = String(d.getMonth() + 1).padStart(2, '0'); var day = String(d.getDate()).padStart(2, '0'); return y + '-' + m + '-' + day; }");
-                out.println("  function faIsoToUserDate(isoDate) { var parts = (isoDate || '').split('-'); if (parts.length !== 3) { return ''; } return parts[1] + '/' + parts[2] + '/' + parts[0]; }");
-                out.println("  function faUserDateToIso(userDate) { var parts = (userDate || '').split('/'); if (parts.length !== 3) { return ''; } var m = parts[0].trim().padStart(2, '0'); var d = parts[1].trim().padStart(2, '0'); var y = parts[2].trim(); if (y.length !== 4) { return ''; } return y + '-' + m + '-' + d; }");
                 out.println("  function faHandleActionMutationSuccess(data) {");
                 out.println("    if (data && data.requiresActionRefresh) { window.location.href = 'FocusedActionServlet'; return; }");
                 out.println("    window.location.href = 'FocusedActionServlet?completingActionNextId=' + encodeURIComponent(String(faState.actionNextId));");
                 out.println("  }");
                 out.println("  function faOpenRescheduleModal(evt) {");
                 out.println("    if (evt) { evt.preventDefault(); evt.stopPropagation(); }");
-                out.println("    var dateInput = document.getElementById('faRescheduleDate');");
-                out.println("    if (dateInput) { dateInput.setAttribute('min', faGetTodayISO()); }");
-                out.println("    var formData = faCreateDashboardParams();");
-                out.println("    formData.append('action', 'loadRescheduleData');");
-                out.println("    formData.append('actionNextId', String(faState.actionNextId));");
-                out.println("    faFetchDashboardJson(formData, 'Reschedule preload').then(function(data) {");
-                out.println("      if (!data || !data.success) { alert('Unable to load reschedule form.'); return; }");
-                out.println("      var loadedIso = faUserDateToIso(data.nextActionDate || '') || faGetTodayISO();");
-                out.println("      if (dateInput) { dateInput.value = loadedIso; }");
-                out.println("      faOpenModal('faRescheduleModal');");
-                out.println("    }).catch(function() { alert('Unable to load reschedule form.'); });");
+                out.println("    ActionReschedule.open(faState.actionNextId);");
                 out.println("  }");
-                out.println("  function faSubmitReschedule() {");
-                out.println("    var dateInput = document.getElementById('faRescheduleDate');");
-                out.println("    var isoDate = dateInput ? dateInput.value : ''; ");
-                out.println("    if (!isoDate) { alert('Please select a date.'); return; }");
-                out.println("    var formData = faCreateDashboardParams();");
-                out.println("    formData.append('action', 'rescheduleAction');");
-                out.println("    formData.append('actionNextId', String(faState.actionNextId));");
-                out.println("    formData.append('nextActionDate', faIsoToUserDate(isoDate));");
-                out.println("    faFetchDashboardJson(formData, 'Reschedule submit').then(function(data) {");
-                out.println("      if (!data || !data.success) { alert('Error: ' + (data && data.message ? data.message : 'Could not reschedule action')); return; }");
-                out.println("      faCloseModal('faRescheduleModal');");
-                out.println("      faHandleActionMutationSuccess(data);");
-                out.println("    }).catch(function() { alert('Error rescheduling action. Please try again.'); });");
-                out.println("  }");
+                out.println("  ActionReschedule.configure({ onRescheduled: function(data) { faHandleActionMutationSuccess(data); } });");
                 out.println("  ActionEditor.configure({");
                 out.println("    onSaved: function(data, mode) {");
                 out.println("      if (mode === 'saveAndStart') { window.location.href = 'FocusedActionServlet'; return; }");
@@ -2335,7 +2293,6 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-modal-overlay { position: fixed; inset: 0; background: rgba(30, 40, 30, 0.35); display: none; align-items: center; justify-content: center; z-index: 90; }");
                 out.println("  .fa-modal-overlay.fa-modal-open { display: flex; }");
                 out.println("  .fa-modal { width: min(92vw, 760px); max-height: 84vh; overflow-y: auto; background: #fffdf8; border: 1px solid #c8d4c4; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.22); }");
-                out.println("  .fa-reschedule-modal { width: min(92vw, 420px); }");
                 out.println("  .fa-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid #d8e0d6; }");
                 out.println("  .fa-modal-title { margin: 0; font-size: 18px; color: #243624; }");
                 out.println("  .fa-modal-close { border: 1px solid #8ca08c; background: #f5faf4; color: #274127; width: 34px; height: 34px; border-radius: 7px; font-size: 24px; line-height: 28px; cursor: pointer; }");

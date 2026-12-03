@@ -19,7 +19,6 @@
     { type: 'WAITING', text: 'am waiting' }
   ];
   var WHO_TYPES = { WILL_CONTACT: true, WILL_MEET: true, WAITING: true };
-  var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   // Kept out of the source as a literal so the file stays ASCII whatever charset it is read with.
   var DOT = ' ' + String.fromCharCode(183) + ' ';
 
@@ -54,56 +53,19 @@
     });
   }
 
-  // ---- dates ----
-  function parseIso(iso) {
-    var p = (iso || '').split('-');
-    if (p.length !== 3) { return null; }
-    return new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
-  }
-  function toIso(d) {
-    var m = String(d.getMonth() + 1); var day = String(d.getDate());
-    return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
-  }
-  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  // ---- dates (the helpers and the quick-date list live in js/date-choices.js) ----
+  var D = window.DateChoices;
+  function toIso(d) { return D.toIso(d); }
   function today() {
     var overlay = el('aeOverlay');
-    var fromServer = overlay ? parseIso(overlay.getAttribute('data-today')) : null;
-    if (fromServer) { return fromServer; }
-    var now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return D.today(overlay ? overlay.getAttribute('data-today') : null);
   }
-  function describeDate(iso) {
-    var d = parseIso(iso);
-    if (!d) { return 'No date'; }
-    var diff = Math.round((d - today()) / 86400000);
-    var label = WEEKDAYS[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
-    if (diff === 0) { return label + DOT + 'today'; }
-    if (diff === 1) { return label + DOT + 'tomorrow'; }
-    if (diff < 0) { return label + DOT + (-diff) + (diff === -1 ? ' day ago' : ' days ago'); }
-    return label + DOT + 'in ' + diff + ' days';
-  }
+  function describeDate(iso) { return D.describe(iso, today()); }
 
   function buildDateChips() {
     var box = el('aeDateChips');
     if (!box) { return; }
-    box.innerHTML = '';
-    var base = today();
-    var chips = [{ label: 'Today', date: base }, { label: 'Tomorrow', date: addDays(base, 1) }];
-    for (var i = 2; i <= 6; i++) {
-      var d = addDays(base, i);
-      if (d.getDay() !== 0 && d.getDay() !== 6) { chips.push({ label: WEEKDAYS[d.getDay()], date: d }); }
-    }
-    chips.push({ label: '+1 week', date: addDays(base, 7) });
-    chips.forEach(function (chip) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ae-chip';
-      b.textContent = chip.label;
-      b.setAttribute('data-date', toIso(chip.date));
-      b.title = describeDate(toIso(chip.date));
-      b.addEventListener('click', function () { setVal('aeDate', b.getAttribute('data-date')); refreshDate(); });
-      box.appendChild(b);
-    });
+    D.render(box, today(), 'ae-chip', function (iso) { setVal('aeDate', iso); refreshDate(); });
   }
   function refreshDate() {
     var iso = val('aeDate');

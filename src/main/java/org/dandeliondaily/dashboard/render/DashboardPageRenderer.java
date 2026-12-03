@@ -23,6 +23,7 @@ import org.dandeliondaily.dashboard.model.TimeGaugeModel;
 import org.dandeliondaily.dashboard.model.TimeGaugeState;
 import org.dandeliondaily.dashboard.model.TimeGaugeVariant;
 import org.dandeliondaily.shared.render.ActionEditorRenderer;
+import org.dandeliondaily.shared.render.ActionRescheduleRenderer;
 import org.dandeliondaily.shared.render.QuickCaptureRenderer;
 import org.dandeliondaily.shared.render.ActionRecoveryRenderer;
 import org.openimmunizationsoftware.pt.AppReq;
@@ -60,6 +61,7 @@ public class DashboardPageRenderer {
 
         private final TimeGaugeRenderer timeGaugeRenderer = new TimeGaugeRenderer();
         private final ActionEditorRenderer actionEditorRenderer = new ActionEditorRenderer();
+        private final ActionRescheduleRenderer actionRescheduleRenderer = new ActionRescheduleRenderer();
         private final QuickCaptureRenderer quickCaptureRenderer = new QuickCaptureRenderer();
         private int editorOpenActionNextId = 0;
         private final ActionRecoveryRenderer actionRecoveryRenderer = new ActionRecoveryRenderer();
@@ -3526,13 +3528,12 @@ public class DashboardPageRenderer {
                 out.println("    if (evt) { evt.preventDefault(); evt.stopPropagation(); }");
                 out.println("    window.ddSelectedActionId = actionId;");
                 out.println("    if (modalId === 'editActionModal') { ActionEditor.open(actionId); return false; }");
+                out.println("    if (modalId === 'rescheduleModal') { ActionReschedule.open(actionId); return false; }");
                 out.println("    var modal = document.getElementById(modalId);");
                 out.println(
                                 "    if (modal) { modal.classList.add('dd-modal-open'); modal.setAttribute('data-action-id', actionId); }");
                 out.println("    if (modalId === 'reprioritizeModal') {");
                 out.println("      ddLoadReprioritizeData(actionId);");
-                out.println("    } else if (modalId === 'rescheduleModal') {");
-                out.println("      ddLoadRescheduleData(actionId);");
                 out.println("    }");
                 out.println("    return false;");
                 out.println("  }");
@@ -3697,218 +3698,16 @@ public class DashboardPageRenderer {
         }
 
         private void printTodayRescheduleModal(PrintWriter out, AppReq appReq) {
-                // Modal for rescheduling an action to a new date (today or future)
-                // Designed for reuse on future-day items as well as today items
-                out.println("<div id=\"rescheduleModal\" class=\"dd-modal-overlay\" onclick=\"ddOverlayClose(event,this)\">");
-                out.println("  <div class=\"dd-modal dd-reschedule-modal\" onclick=\"event.stopPropagation()\">");
-                out.println("    <div class=\"dd-modal-head\">");
-                out.println("      <h3 class=\"dd-modal-title\">Reschedule Action</h3>");
-                out.println(
-                                "      <button class=\"dd-modal-close\" onclick=\"ddCloseActionModal('rescheduleModal',event)\">&times;</button>");
-                out.println("    </div>");
-                out.println("    <div class=\"dd-reschedule-body\">");
-                out.println("      <div class=\"dd-reschedule-action\">");
-                out.println("        <p class=\"dd-reschedule-label\">Current Action</p>");
-                out.println("        <p id=\"ddRescheduleActionDesc\" class=\"dd-reschedule-action-desc\"></p>");
-                out.println("      </div>");
-                out.println("      <div class=\"dd-reschedule-date-section\">");
-                out.println("        <label class=\"dd-reschedule-date-label\">New Date (today or future):</label>");
-                out.println(
-                                "        <input type=\"date\" id=\"ddRescheduleNewDate\" class=\"dd-reschedule-date-input\" min=\"\" />");
-                out.println("        <div id=\"ddRescheduleCalendar\" class=\"dd-reschedule-calendar\"></div>");
-                out.println("      </div>");
-                out.println("      <div class=\"dd-reschedule-actions\">");
-                out.println(
-                                "        <button class=\"dd-btn dd-btn-primary\" onclick=\"ddSubmitReschedule(event)\">Apply</button>");
-                out.println(
-                                "        <button class=\"dd-btn dd-btn-secondary\" onclick=\"ddCloseActionModal('rescheduleModal',event)\">Cancel</button>");
-                out.println("      </div>");
-                out.println("    </div>");
-                out.println("  </div>");
-                out.println("</div>");
-
-                out.println("<style>");
-                out.println("  .dd-reschedule-modal { max-width: 400px; }");
-                out.println("  .dd-reschedule-body { padding: 16px; }");
-                out.println(
-                                "  .dd-reschedule-action { margin-bottom: 20px; padding: 12px; background: #f0ebe0; border-radius: 3px; border: 1px solid #cfbea6; }");
-                out.println(
-                                "  .dd-reschedule-label { margin: 0; color: #3c5341; font-size: 11px; font-weight: bold; text-transform: uppercase; }");
-                out.println(
-                                "  .dd-reschedule-action-desc { margin: 8px 0 0 0; color: #2d3a2d; font-size: 13px; font-weight: 500; }");
-                out.println("  .dd-reschedule-date-section { margin-bottom: 20px; }");
-                out.println(
-                                "  .dd-reschedule-date-label { display: block; margin-bottom: 8px; color: #2d3a2d; font-weight: bold; font-size: 13px; }");
-                out.println(
-                                "  .dd-reschedule-date-input { width: 100%; padding: 8px; border: 1px solid #cfbea6; border-radius: 3px; font-size: 13px; box-sizing: border-box; }");
-                out.println(
-                                "  .dd-reschedule-date-input:focus { outline: none; border-color: #5b735c; box-shadow: 0 0 0 2px rgba(91, 115, 92, 0.1); }");
-                out.println(
-                                "  .dd-reschedule-calendar { margin-top: 12px; border: 1px solid #d6c8b3; border-radius: 4px; overflow: hidden; background: #fcfaf6; }");
-                out.println(
-                                "  .dd-reschedule-calendar table { width: 100%; border-collapse: collapse; table-layout: fixed; }");
-                out.println(
-                                "  .dd-reschedule-calendar th { padding: 6px 0; font-size: 11px; text-transform: uppercase; color: #6e6559; background: #f2eadf; border-bottom: 1px solid #d6c8b3; }");
-                out.println(
-                                "  .dd-reschedule-calendar td { border: 1px solid #ece2d4; height: 34px; padding: 0; text-align: center; vertical-align: middle; }");
-                out.println(
-                                "  .dd-reschedule-calendar-day { display: block; width: 100%; height: 100%; padding: 7px 0; background: transparent; border: none; color: #2d3a2d; cursor: pointer; font-size: 12px; }");
-                out.println(
-                                "  .dd-reschedule-calendar-day:hover { background: #ece6d9; }");
-                out.println(
-                                "  .dd-reschedule-calendar-day-selected { background: #5b735c; color: #fffdf8; font-weight: bold; }");
-                out.println(
-                                "  .dd-reschedule-calendar-day-today { box-shadow: inset 0 0 0 1px #5b735c; font-weight: bold; }");
-                out.println(
-                                "  .dd-reschedule-calendar-day-disabled { color: #b2a79a; background: #f7f2eb; cursor: default; }");
-                out.println(
-                                "  .dd-reschedule-calendar-day-other-month { color: #8f877c; }");
-                out.println(
-                                "  .dd-reschedule-actions { display: flex; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid #cfbea6; }");
-                out.println("</style>");
-
+                // The shared one-click Reschedule box (also on the Focused page).
+                actionRescheduleRenderer.render(out, appReq);
                 out.println("<script>");
-                out.println("  // Helper to get today's date in ISO format (YYYY-MM-DD)");
-                out.println("  function ddGetTodayISO() {");
-                out.println("    var today = new Date();");
-                out.println("    var year = today.getFullYear();");
-                out.println("    var month = (today.getMonth() + 1).toString().padStart(2, '0');");
-                out.println("    var day = today.getDate().toString().padStart(2, '0');");
-                out.println("    return year + '-' + month + '-' + day;");
-                out.println("  }");
-                out.println("  function ddStartOfWeek(date) {");
-                out.println("    var start = new Date(date.getFullYear(), date.getMonth(), date.getDate());");
-                out.println("    start.setDate(start.getDate() - start.getDay());");
-                out.println("    return start;");
-                out.println("  }");
-                out.println("  function ddFormatISO(date) {");
-                out.println("    var year = date.getFullYear();");
-                out.println("    var month = (date.getMonth() + 1).toString().padStart(2, '0');");
-                out.println("    var day = date.getDate().toString().padStart(2, '0');");
-                out.println("    return year + '-' + month + '-' + day;");
-                out.println("  }");
-                out.println("  function ddRenderRescheduleCalendar(selectedIso) {");
-                out.println("    var container = document.getElementById('ddRescheduleCalendar');");
-                out.println("    if (!container) { return; }");
-                out.println("    var today = new Date();");
-                out.println("    today = new Date(today.getFullYear(), today.getMonth(), today.getDate());");
-                out.println("    var start = ddStartOfWeek(today);");
-                out.println("    var currentMonth = today.getMonth();");
-                out.println("    var weekdayLabels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];");
-                out.println("    var html = '<table><tr>';");
-                out.println(
-                                "    for (var h = 0; h < weekdayLabels.length; h++) { html += '<th>' + weekdayLabels[h] + '</th>'; }");
-                out.println("    html += '</tr>';");
-                out.println("    for (var week = 0; week < 6; week++) {");
-                out.println("      html += '<tr>'; ");
-                out.println("      for (var day = 0; day < 7; day++) {");
-                out.println(
-                                "        var cellDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + (week * 7) + day);");
-                out.println("        var iso = ddFormatISO(cellDate);");
-                out.println("        var classes = ['dd-reschedule-calendar-day'];");
-                out.println(
-                                "        if (cellDate.getMonth() !== currentMonth && week === 0) { classes.push('dd-reschedule-calendar-day-other-month'); }");
-                out.println(
-                                "        if (cellDate.getTime() === today.getTime()) { classes.push('dd-reschedule-calendar-day-today'); }");
-                out.println(
-                                "        if (selectedIso && iso === selectedIso) { classes.push('dd-reschedule-calendar-day-selected'); }");
-                out.println("        if (cellDate < today) {");
-                out.println("          classes.push('dd-reschedule-calendar-day-disabled');");
-                out.println(
-                                "          html += '<td><span class=\"' + classes.join(' ') + '\">' + cellDate.getDate() + '</span></td>'; ");
-                out.println("        } else {");
-                out.println(
-                                "          html += '<td><button type=\"button\" class=\"' + classes.join(' ') + '\" onclick=\"ddSelectRescheduleDate(\\'' + iso + '\\')\">' + cellDate.getDate() + '</button></td>'; ");
-                out.println("        }");
-                out.println("      }");
-                out.println("      html += '</tr>'; ");
-                out.println("    }");
-                out.println("    html += '</table>'; ");
-                out.println("    container.innerHTML = html;");
-                out.println("  }");
-                out.println("  function ddSelectRescheduleDate(isoDate) {");
-                out.println("    var input = document.getElementById('ddRescheduleNewDate');");
-                out.println("    if (!input) { return; }");
-                out.println("    input.value = isoDate;");
-                out.println("    ddRenderRescheduleCalendar(isoDate);");
-                out.println("  }");
-                out.println("  // Load reschedule data when modal opens");
-                out.println("  function ddLoadRescheduleData(actionId) {");
-                out.println("    var todayISO = ddGetTodayISO();");
-                out.println("    // Set min attribute to block past dates");
-                out.println("    document.getElementById('ddRescheduleNewDate').setAttribute('min', todayISO);");
-                out.println("    var formData = ddCreateDashboardParams();");
-                out.println("    formData.append('action', 'loadRescheduleData');");
-                out.println("    formData.append('actionNextId', actionId);");
-                out.println("    ddFetchDashboardJson(formData, 'Reschedule preload')");
-                out.println("      .then(data => {");
-                out.println("        if (data.success) {");
-                out.println(
-                                "          document.getElementById('ddRescheduleActionDesc').textContent = (data.description || 'Action').substring(0, 100) + (data.description && data.description.length > 100 ? '...' : '');");
-                out.println("          // Convert MM/dd/yyyy from server to YYYY-MM-DD for date input");
-                out.println("          if (data.nextActionDate) {");
-                out.println("            var parts = data.nextActionDate.split('/');");
-                out.println("            if (parts.length === 3) {");
-                out.println("              var isoDate = parts[2] + '-' + parts[0] + '-' + parts[1];");
-                out.println("              document.getElementById('ddRescheduleNewDate').value = isoDate;");
-                out.println("              ddRenderRescheduleCalendar(isoDate);");
-                out.println("            }");
-                out.println("          } else {");
-                out.println("            document.getElementById('ddRescheduleNewDate').value = todayISO;");
-                out.println("            ddRenderRescheduleCalendar(todayISO);");
-                out.println("          }");
-                out.println("          // Store action ID for submission");
-                out.println(
-                                "          document.getElementById('ddRescheduleNewDate').setAttribute('data-action-id', actionId);");
-                out.println("        }");
-                out.println("      })");
-                out.println("      .catch(err => ddReportDashboardLoadError('Reschedule preload', err));");
-                out.println("  }");
-                out.println("  document.addEventListener('change', function(evt) {");
-                out.println("    if (evt && evt.target && evt.target.id === 'ddRescheduleNewDate') {");
-                out.println("      ddRenderRescheduleCalendar(evt.target.value);");
+                out.println("  ActionReschedule.configure({");
+                out.println("    endpoint: '" + escapeJs(dashboardPath) + "',");
+                out.println("    onRescheduled: function(data) {");
+                out.println("      if (data && data.requiresActionRefresh) { window.location.href = '" + escapeJs(dashboardPath) + "'; return; }");
+                out.println("      window.location.reload();");
                 out.println("    }");
                 out.println("  });");
-                out.println("  // Submit reschedule");
-                out.println("  function ddSubmitReschedule(evt) {");
-                out.println("    evt.preventDefault();");
-                out.println("    var dateInput = document.getElementById('ddRescheduleNewDate');");
-                out.println("    var actionId = dateInput.getAttribute('data-action-id');");
-                out.println("    var selectedDate = dateInput.value;");
-                out.println("    if (!actionId || !selectedDate) {");
-                out.println("      alert('Please select a date');");
-                out.println("      return;");
-                out.println("    }");
-                out.println("    // Convert YYYY-MM-DD to MM/dd/yyyy for server");
-                out.println("    var parts = selectedDate.split('-');");
-                out.println("    if (parts.length === 3) {");
-                out.println("      var formattedDate = parts[1] + '/' + parts[2] + '/' + parts[0];");
-                out.println("      var formData = ddCreateDashboardParams();");
-                out.println("      formData.append('action', 'rescheduleAction');");
-                out.println("      formData.append('actionNextId', actionId);");
-                out.println("      formData.append('nextActionDate', formattedDate);");
-                out.println(
-                                "      fetch('" + dashboardPath
-                                                + "', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: formData.toString() })");
-                out.println("        .then(response => response.json())");
-                out.println("        .then(data => {");
-                out.println("          if (data.success) {");
-                out.println("            ddCloseActionModal('rescheduleModal');");
-                out.println("            if (data.requiresActionRefresh) {");
-                out.println("              window.location.href = '" + dashboardPath + "';");
-                out.println("            } else {");
-                out.println("              window.location.reload();");
-                out.println("            }");
-                out.println("          } else {");
-                out.println("            alert('Error: ' + (data.message || 'Could not reschedule action'));");
-                out.println("          }");
-                out.println("        })");
-                out.println("        .catch(err => {");
-                out.println("          alert('Error rescheduling action. Please try again.');");
-                out.println("          console.log('Reschedule error:', err);");
-                out.println("        });");
-                out.println("    }");
-                out.println("  }");
                 out.println("</script>");
         }
 

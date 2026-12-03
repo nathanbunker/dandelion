@@ -1,0 +1,52 @@
+/* The one Reschedule box, shared by every page (see ActionRescheduleRenderer / js/action-reschedule.js). */
+.ar-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-start; justify-content: center;
+  padding: 8vh 16px 16px; box-sizing: border-box; background: rgba(30, 40, 30, 0.38); overflow-y: auto; }
+.ar-overlay[hidden] { display: none; }
+body.ar-open { overflow: hidden; }
+.ar-modal { width: min(100%, 440px); background: #fffdf8; border: 1px solid #c8d4c4; border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.24); font-family: inherit; color: #243624; }
+.ar-modal.ar-busy { opacity: .6; pointer-events: none; }
+.ar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px 10px;
+  border-bottom: 1px solid #dde4da; }
+.ar-head-text { min-width: 0; }
+.ar-title { margin: 0; font-size: 17px; }
+.ar-description { margin-top: 3px; font-size: 13px; color: #314631; overflow: hidden; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ar-current { margin-top: 2px; font-size: 12px; color: #66765f; }
+.ar-close { flex: 0 0 auto; width: 32px; height: 32px; border: 1px solid #a9b8a5; border-radius: 7px; background: #f5faf4;
+  color: #274127; font-size: 22px; line-height: 26px; cursor: pointer; }
+.ar-body { padding: 12px 16px 12px; }
+.ar-error { margin: 0 0 10px; padding: 7px 9px; border: 1px solid #d0a0a0; border-radius: 6px; background: #f9ecec;
+  color: #7b2323; font-size: 13px; }
+.ar-error[hidden] { display: none; }
+
+.ar-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ar-chip { padding: 5px 11px; border: 1px solid #b9c9b7; border-radius: 14px; background: #f7fbf6; color: #314631;
+  font-size: 13px; cursor: pointer; }
+.ar-chip:hover, .ar-chip:focus { background: #5b735c; border-color: #445a45; color: #fffdf8; outline: none; }
+
+.ar-cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.ar-range { font-size: 12px; font-weight: 700; color: #4a5e47; }
+.ar-nav { width: 28px; height: 24px; border: 1px solid #c8d4c4; border-radius: 6px; background: #f7fbf6; color: #314631;
+  font-size: 16px; line-height: 18px; cursor: pointer; }
+.ar-nav:disabled { opacity: .35; cursor: default; }
+.ar-calendar { border: 1px solid #d6c8b3; border-radius: 6px; overflow: hidden; background: #fcfaf6; }
+.ar-calendar table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ar-calendar th { padding: 5px 0; font-size: 11px; text-transform: uppercase; color: #6e6559; background: #f2eadf;
+  border-bottom: 1px solid #d6c8b3; }
+.ar-calendar td { border: 1px solid #ece2d4; height: 36px; padding: 0; text-align: center; vertical-align: middle; }
+.ar-day { display: block; width: 100%; height: 100%; padding: 8px 0; border: none; background: transparent;
+  color: #2d3a2d; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+button.ar-day:hover, button.ar-day:focus { background: #5b735c; color: #fffdf8; outline: none; }
+.ar-weekend { background: #f6f1e9; }
+.ar-today { box-shadow: inset 0 0 0 1px #5b735c; font-weight: 700; }
+.ar-past { color: #b2a79a; background: #f7f2eb; cursor: default; }
+.ar-current-date { background: #dfe9dc; border-color: #8ca08c; font-weight: 700; }
+.ar-chip.ar-current-date { background: #dfe9dc; }
+
+.ar-other { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: #4a5e47; }
+.ar-other input[type=date] { padding: 5px 7px; border: 1px solid #bfcdbb; border-radius: 6px; background: #fcfffb;
+  font-family: inherit; font-size: 13px; }
+.ar-move { padding: 5px 12px; border: 1px solid #445a45; border-radius: 6px; background: #5b735c; color: #fffdf8;
+  font-size: 13px; cursor: pointer; }
+.ar-keys { margin-top: 10px; font-size: 11.5px; color: #7c8a77; }

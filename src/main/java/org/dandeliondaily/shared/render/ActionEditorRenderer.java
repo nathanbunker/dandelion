@@ -208,6 +208,7 @@ public class ActionEditorRenderer {
                 out.println("    </div>");
                 out.println("  </div>");
                 out.println("</div>");
+                out.println("<script src=\"js/date-choices.js?v=" + version + "\"></script>");
                 out.println("<script src=\"js/action-editor.js?v=" + version + "\"></script>");
         }
 
