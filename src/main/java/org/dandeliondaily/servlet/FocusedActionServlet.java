@@ -1182,6 +1182,33 @@ public class FocusedActionServlet extends ClientServlet {
         return totalTimeInMinutes;
     }
 
+    /**
+     * Browser tab title. Starts with "Dandelion #id", the same label Start Claude gives the terminal
+     * tab, so a terminal and its browser tab can be matched; then the clock (when running) and the
+     * action text.
+     */
+    static String focusedPageTitle(ActionNext action, String billableTime) {
+        StringBuilder title = new StringBuilder();
+        if (action == null) {
+            title.append("Focused Action");
+        } else {
+            title.append("Dandelion #").append(action.getActionNextId());
+        }
+        if (billableTime != null && billableTime.length() > 0) {
+            title.append(" · ").append(billableTime);
+        }
+        if (action != null) {
+            String description = n(action.getNextDescription()).replaceAll("\\s+", " ").trim();
+            if (description.length() > 80) {
+                description = description.substring(0, 79).trim() + "…";
+            }
+            if (description.length() > 0) {
+                title.append(" · ").append(description);
+            }
+        }
+        return title.toString();
+    }
+
     private void printFocusedHead(AppReq appReq) throws IOException {
         HttpServletResponse response = appReq.getResponse();
         response.setContentType("text/html;charset=UTF-8");
@@ -1191,11 +1218,9 @@ public class FocusedActionServlet extends ClientServlet {
         out.println("<html>");
         out.println("  <head>");
         out.println("    <meta charset=\"UTF-8\">");
-        if (timeTracker != null && timeTracker.isRunningClock()) {
-            out.println("    <title>Focused Action - " + timeTracker.getTotalMinsBillableForDisplay() + "</title>");
-        } else {
-            out.println("    <title>Focused Action</title>");
-        }
+        out.println("    <title>" + WebEscaper.escapeHtml(focusedPageTitle(appReq.getCompletingAction(),
+                timeTracker != null && timeTracker.isRunningClock() ? timeTracker.getTotalMinsBillableForDisplay() : null))
+                + "</title>");
         String displayColor = appReq.getDisplayColor();
         String displaySize = appReq.getDisplaySize();
         out.println("    <link rel=\"stylesheet\" type=\"text/css\" href=\"CssServlet?displaySize=" + displaySize

@@ -417,7 +417,22 @@ public class FocusedActionPageRenderer {
                                         + "</span>");
                 }
                 out.println("          <div class=\"fa-main-title\">" + descriptionForDisplay
-                                + " <span class=\"fa-project-subtitle\">" + escapeHtml(projectName) + "</span></div>");
+                                + " <span class=\"fa-project-subtitle\">" + escapeHtml(projectName) + "</span>"
+                                + " <button type=\"button\" class=\"fa-action-id\" title=\"Action number: click to copy\""
+                                + " onclick=\"faCopyActionId(this, '" + action.getActionNextId() + "')\">#"
+                                + action.getActionNextId() + "</button></div>");
+                out.println("        <script>");
+                out.println("          function faCopyActionId(btn, id) {");
+                out.println("            var shown = function() { var old = btn.textContent; btn.textContent = 'Copied'; btn.classList.add('fa-action-id-copied');"
+                                + " setTimeout(function() { btn.textContent = old; btn.classList.remove('fa-action-id-copied'); }, 1200); };");
+                out.println("            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(id).then(shown, function() { faCopyActionIdFallback(id); shown(); }); }");
+                out.println("            else { faCopyActionIdFallback(id); shown(); }");
+                out.println("          }");
+                out.println("          function faCopyActionIdFallback(id) {");
+                out.println("            var t = document.createElement('textarea'); t.value = id; t.style.position = 'fixed'; t.style.opacity = '0';");
+                out.println("            document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) { } document.body.removeChild(t);");
+                out.println("          }");
+                out.println("        </script>");
                 out.println("          <div class=\"fa-title-actions\">");
                 out.println(
                                 "            <button type=\"button\" class=\"fa-small-btn\" onclick=\"faOpenRescheduleModal(event)\">Reschedule</button>");
@@ -2274,6 +2289,10 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-main-title i { font-style: italic; }");
                 out.println("  .fa-project-subtitle { font-size: 14px; letter-spacing: .02em; text-transform: uppercase; color: #4a6350; }");
                 out.println("  .fa-main-title .fa-project-subtitle { margin-left: 10px; vertical-align: baseline; }");
+                out.println("  .fa-action-id { margin-left: 8px; vertical-align: baseline; border: 1px solid #c9d4c6; border-radius: 10px; background: #f5faf4; color: #6a7a68;"
+                                + " font: inherit; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: .02em; padding: 1px 7px; cursor: pointer; }");
+                out.println("  .fa-action-id:hover { background: #e6f0e3; color: #274127; }");
+                out.println("  .fa-action-id-copied { background: #dff0da; color: #2f7a2f; }");
                 out.println(
                                 "  .fa-secondary-btn { border: 1px solid #7f9b7f; background: #eef6ec; color: #274127; padding: 8px 12px; border-radius: 7px; cursor: pointer; }");
                 out.println(

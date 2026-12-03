@@ -35,7 +35,7 @@ public class FocusActionSearchRenderer {
                 out.println("      <svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\" fill=\"none\""
                                 + " stroke=\"currentColor\" stroke-width=\"2.2\"/><line x1=\"15.5\" y1=\"15.5\" x2=\"21\" y2=\"21\" stroke=\"currentColor\""
                                 + " stroke-width=\"2.4\" stroke-linecap=\"round\"/></svg>");
-                out.println("      <input type=\"text\" id=\"faSearchInput\" class=\"fa-search-input\" placeholder=\"Search actions and projects...\""
+                out.println("      <input type=\"text\" id=\"faSearchInput\" class=\"fa-search-input\" placeholder=\"Search actions, projects or #number...\""
                                 + " autocomplete=\"off\" spellcheck=\"false\" oninput=\"faSearchInput()\" onkeydown=\"faSearchKeydown(event)\" />");
                 out.println("      <button type=\"button\" class=\"fa-modal-close\" title=\"Close (Esc)\" onclick=\"faSearchClose()\">&times;</button>");
                 out.println("    </div>");
@@ -63,6 +63,7 @@ public class FocusActionSearchRenderer {
                 out.println("  .fa-search-done .fa-picker-desc { font-weight: 400; color: #5b6b58; }");
                 out.println("  .fa-search-done .fa-picker-when { color: #2f7a2f; }");
                 out.println("  .fa-search-overdue .fa-picker-when { color: #a8471f; }");
+                out.println("  .fa-search-id { font-variant-numeric: tabular-nums; color: #8a9888; }");
                 out.println("</style>");
         }
 
@@ -74,7 +75,7 @@ public class FocusActionSearchRenderer {
                 out.println("    var modal = document.getElementById('faSearchModal'); if (!modal) { return; }");
                 out.println("    modal.classList.add('fa-modal-open');");
                 out.println("    var input = document.getElementById('faSearchInput');");
-                out.println("    input.value = ''; faSearchShowMessage('Type at least ' + faSearch.minLength + ' characters of an action or project.');");
+                out.println("    input.value = ''; faSearchShowMessage('Type at least ' + faSearch.minLength + ' characters of an action or project, or an action number.');");
                 out.println("    setTimeout(function() { input.focus(); }, 0);");
                 out.println("  }");
                 out.println("  function faSearchClose() {");
@@ -88,7 +89,7 @@ public class FocusActionSearchRenderer {
                 out.println("  function faSearchInput() {");
                 out.println("    clearTimeout(faSearch.timer);");
                 out.println("    var text = document.getElementById('faSearchInput').value.trim();");
-                out.println("    if (text.length < faSearch.minLength) { faSearch.seq++; faSearchShowMessage('Type at least ' + faSearch.minLength + ' characters of an action or project.'); return; }");
+                out.println("    if (text.length < faSearch.minLength) { faSearch.seq++; faSearchShowMessage('Type at least ' + faSearch.minLength + ' characters of an action or project, or an action number.'); return; }");
                 out.println("    faSearch.timer = setTimeout(function() { faSearchRun(text); }, 200);");
                 out.println("  }");
                 out.println("  function faSearchRun(text) {");
@@ -121,6 +122,7 @@ public class FocusActionSearchRenderer {
                 out.println("        + (r.current ? ' <span class=\"fa-picker-tag fa-picker-tag-current\">Current</span>' : '') + '</span>'");
                 out.println("        + '<span class=\"fa-picker-desc\">' + (r.done ? '&#10003; ' : '') + faSearchMark(r.description, words) + '</span></span>'");
                 out.println("        + '<span class=\"fa-picker-side\"><span class=\"fa-picker-when\">' + faSearchEscape(r.when) + '</span>'");
+                out.println("        + '<span class=\"fa-picker-meta fa-search-id\">#' + faSearchEscape(r.id) + '</span>'");
                 out.println("        + (r.estimate ? '<span class=\"fa-picker-meta\">est ' + faSearchMinutes(r.estimate) + '</span>' : '') + '</span></a>';");
                 out.println("    });");
                 out.println("    html += '</div>';");

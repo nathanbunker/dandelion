@@ -10,6 +10,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.hibernate.Query;
 import org.hibernate.Session;
@@ -23,7 +25,9 @@ import org.openimmunizationsoftware.pt.model.WebUser;
  * Finds the user's actions by words in the action text or project name, for the Focused Action
  * search. Every word must appear in one of the two. Open actions come first (overdue, today, then
  * by date, undated last), then actions completed in the last few days, newest first. Notes are not
- * searched.
+ * searched. A query that is an action number ({@code 798780}, {@code #798780}) or a pasted Dandelion
+ * action link finds that action first, whatever its status or age, so the numbers agents use can be
+ * looked up.
  */
 public class FocusActionSearchService {
 
@@ -41,6 +45,9 @@ public class FocusActionSearchService {
     public static final String GROUP_UPCOMING = "Upcoming";
     public static final String GROUP_UNSCHEDULED = "No date";
     public static final String GROUP_DONE = "Done recently";
+
+    private static final Pattern ACTION_NUMBER = Pattern.compile("#?\\s*(\\d{1,9})");
+    private static final Pattern ACTION_LINK = Pattern.compile("[?&]completingActionNextId=(\\d{1,9})");
 
     public static class Result {
         private final ActionNext action;
@@ -73,12 +80,28 @@ public class FocusActionSearchService {
     }
 
     public List<Result> search(Session dataSession, WebUser webUser, Integer workspaceId, String queryText) {
-        List<String> words = words(queryText);
-        if (words.isEmpty() || workspaceId == null) {
+        if (workspaceId == null) {
             return Collections.emptyList();
         }
         LocalDate today = webUser.getLocalDateToday();
         ZoneId zoneId = webUser.getZoneId();
+        List<Result> results = new ArrayList<Result>();
+        Set<Integer> seenSharedSets = new HashSet<Integer>();
+        Integer actionId = actionIdIn(queryText);
+        ActionNext byNumber = actionId == null ? null : findByNumber(dataSession, webUser, workspaceId, actionId);
+        if (byNumber != null) {
+            firstOfSharedSet(byNumber, seenSharedSets);
+            results.add(new Result(byNumber, "Action #" + byNumber.getActionNextId(),
+                    numberWhenLabel(byNumber, today, zoneId),
+                    byNumber.getNextActionStatus() == ProjectNextActionStatus.COMPLETED));
+        }
+        if (isLink(queryText)) {
+            return results;
+        }
+        List<String> words = words(queryText);
+        if (words.isEmpty()) {
+            return results;
+        }
 
         List<ActionNext> open = query(dataSession, webUser, workspaceId, words,
                 "an.nextActionStatusString = :status", ProjectNextActionStatus.READY, null, OPEN_LIMIT * 2);
@@ -88,8 +111,6 @@ public class FocusActionSearchService {
                 TimeTracker.createToday(webUser).getTime().getTime() - DONE_DAYS * 24L * 60 * 60 * 1000,
                 DONE_LIMIT * 2);
 
-        List<Result> results = new ArrayList<Result>();
-        Set<Integer> seenSharedSets = new HashSet<Integer>();
         List<ActionNext> sortedOpen = new ArrayList<ActionNext>(open);
         Collections.sort(sortedOpen, (a, b) -> {
             int byDate = compareDates(toLocalDate(a.getNextActionDate(), zoneId), toLocalDate(b.getNextActionDate(), zoneId));
@@ -97,7 +118,7 @@ public class FocusActionSearchService {
         });
         int openCount = 0;
         for (ActionNext action : sortedOpen) {
-            if (openCount >= OPEN_LIMIT || !firstOfSharedSet(action, seenSharedSets)) {
+            if (openCount >= OPEN_LIMIT || action == byNumber || !firstOfSharedSet(action, seenSharedSets)) {
                 continue;
             }
             LocalDate date = toLocalDate(action.getNextActionDate(), zoneId);
@@ -116,7 +137,7 @@ public class FocusActionSearchService {
         }
         int doneCount = 0;
         for (ActionNext action : done) {
-            if (doneCount >= DONE_LIMIT || !firstOfSharedSet(action, seenSharedSets)) {
+            if (doneCount >= DONE_LIMIT || action == byNumber || !firstOfSharedSet(action, seenSharedSets)) {
                 continue;
             }
             LocalDate doneDate = action.getNextChangeDate() == null ? null
@@ -154,6 +175,43 @@ public class FocusActionSearchService {
         }
         query.setMaxResults(limit);
         return query.list();
+    }
+
+    /** The action number a query names: a bare number, {@code #number} or a Dandelion action link. */
+    static Integer actionIdIn(String queryText) {
+        String trimmed = queryText == null ? "" : queryText.trim();
+        Matcher link = ACTION_LINK.matcher(trimmed);
+        if (link.find()) {
+            return Integer.valueOf(link.group(1));
+        }
+        Matcher number = ACTION_NUMBER.matcher(trimmed);
+        return number.matches() ? Integer.valueOf(number.group(1)) : null;
+    }
+
+    private static boolean isLink(String queryText) {
+        return queryText != null && ACTION_LINK.matcher(queryText).find();
+    }
+
+    /** The user's own action with this number (any status, any age), or null. */
+    private static ActionNext findByNumber(Session dataSession, WebUser webUser, Integer workspaceId, Integer actionId) {
+        ActionNext action = (ActionNext) dataSession.get(ActionNext.class, actionId);
+        if (action == null || !workspaceId.equals(action.getWorkspaceId()) || action.isTemplate()) {
+            return null;
+        }
+        Integer contactId = Integer.valueOf(webUser.getContactId());
+        return contactId.equals(action.getContactId()) || contactId.equals(action.getNextContactId()) ? action : null;
+    }
+
+    private static String numberWhenLabel(ActionNext action, LocalDate today, ZoneId zoneId) {
+        ProjectNextActionStatus status = action.getNextActionStatus();
+        if (status == ProjectNextActionStatus.COMPLETED) {
+            return doneWhenLabel(action.getNextChangeDate() == null ? null
+                    : action.getNextChangeDate().toInstant().atZone(zoneId).toLocalDate(), today);
+        }
+        if (status == ProjectNextActionStatus.READY) {
+            return openWhenLabel(toLocalDate(action.getNextActionDate(), zoneId), today);
+        }
+        return status == null ? "" : status.getLabel();
     }
 
     /** Lowercased words of the query, or none when it is shorter than {@link #MIN_QUERY_LENGTH}. */

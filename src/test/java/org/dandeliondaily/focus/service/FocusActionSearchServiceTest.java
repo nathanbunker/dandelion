@@ -35,4 +35,19 @@ public class FocusActionSearchServiceTest {
         Assert.assertEquals("Done yesterday", FocusActionSearchService.doneWhenLabel(TODAY.minusDays(1), TODAY));
         Assert.assertEquals("Done Nov 5", FocusActionSearchService.doneWhenLabel(TODAY.minusDays(7), TODAY));
     }
+
+    @Test
+    public void actionIdIn_readsNumbersHashNumbersAndLinks() {
+        Assert.assertEquals(Integer.valueOf(798780), FocusActionSearchService.actionIdIn("798780"));
+        Assert.assertEquals(Integer.valueOf(798780), FocusActionSearchService.actionIdIn(" #798780 "));
+        Assert.assertEquals(Integer.valueOf(798780), FocusActionSearchService.actionIdIn("# 798780"));
+        Assert.assertEquals(Integer.valueOf(798780), FocusActionSearchService.actionIdIn(
+                "https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=798780"));
+        Assert.assertEquals(Integer.valueOf(798780), FocusActionSearchService.actionIdIn(
+                "[798780](https://dandelion-daily.org/FocusedActionServlet?x=1&completingActionNextId=798780)"));
+        Assert.assertNull(FocusActionSearchService.actionIdIn("report 2026"));
+        Assert.assertNull(FocusActionSearchService.actionIdIn("ais"));
+        Assert.assertNull(FocusActionSearchService.actionIdIn(null));
+        Assert.assertNull(FocusActionSearchService.actionIdIn("12345678901"));
+    }
 }
