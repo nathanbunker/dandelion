@@ -22,8 +22,8 @@ import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
 /**
- * Finds the user's actions by words in the action text or project name, for the Focused Action
- * search. Every word must appear in one of the two. Open actions come first (overdue, today, then
+ * Finds the user's actions by words in the action text, project name or project handle (such as
+ * {@code IVC}), for the Focused Action search. Every word must appear in one of the three. Open actions come first (overdue, today, then
  * by date, undated last), then actions completed in the last few days, newest first. Notes are not
  * searched. A query that is an action number ({@code 798780}, {@code #798780}) or a pasted Dandelion
  * action link finds that action first, whatever its status or age, so the numbers agents use can be
@@ -159,7 +159,8 @@ public class FocusActionSearchService {
         hql.append(statusClause);
         for (int i = 0; i < words.size(); i++) {
             hql.append(" and (lower(an.nextDescription) like :w").append(i).append(" escape '!'")
-                    .append(" or lower(p.projectName) like :w").append(i).append(" escape '!')");
+                    .append(" or lower(p.projectName) like :w").append(i).append(" escape '!'")
+                    .append(" or lower(p.projectHandle) like :w").append(i).append(" escape '!')");
         }
         hql.append(doneSinceMs == null ? " order by an.nextActionDate, an.actionNextId"
                 : " order by an.nextChangeDate desc");

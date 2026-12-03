@@ -371,7 +371,7 @@ public class FocusedActionServlet extends ClientServlet {
         return contactId.equals(action.getContactId()) || contactId.equals(action.getNextContactId());
     }
 
-    /** Search box results: the user's actions whose text or project name holds every typed word. */
+    /** Search box results: the user's actions whose text, project name or project handle holds every typed word. */
     private void handleSearchActions(AppReq appReq) throws Exception {
         ActionNext current = appReq.getCompletingAction();
         int currentId = current == null ? 0 : current.getActionNextId();

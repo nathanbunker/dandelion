@@ -5,7 +5,7 @@ import java.io.PrintWriter;
 import org.dandeliondaily.focus.service.FocusActionSearchService;
 
 /**
- * Search for any of the user's actions by words in the action or project name, and start one at
+ * Search for any of the user's actions by words in the action, project name or project handle, and start one at
  * once. A button (or the / key) opens a dialog that asks the server as the user types; picking a
  * result switches to it through switchAction, which also brings an open action to today.
  * Self-contained: markup, styles and script, so any page can include it. Row styles come from
