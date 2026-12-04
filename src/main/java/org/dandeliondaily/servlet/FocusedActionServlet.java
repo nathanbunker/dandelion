@@ -83,6 +83,8 @@ public class FocusedActionServlet extends ClientServlet {
     private final PlanAheadDayCapacityService dayCapacityService = new PlanAheadDayCapacityService();
     private final FocusSwitchSlotService switchSlotService = new FocusSwitchSlotService();
     private final FocusMeetingService focusMeetingService = new FocusMeetingService();
+    private final org.dandeliondaily.sessions.service.AgentBarService agentBarService =
+            new org.dandeliondaily.sessions.service.AgentBarService();
     private final FocusProjectActionsService focusProjectActionsService = new FocusProjectActionsService();
     private final ActionNotesService actionNotesService = new ActionNotesService();
     private final ActionThreadService actionThreadService = new ActionThreadService();
@@ -145,6 +147,14 @@ public class FocusedActionServlet extends ClientServlet {
             }
             if ("saveQueueFilter".equals(action)) {
                 handleSaveQueueFilter(appReq);
+                return;
+            }
+            if ("agentBar".equals(action)) {
+                handleAgentBar(appReq);
+                return;
+            }
+            if ("markSessionEnded".equals(action)) {
+                handleMarkSessionEnded(appReq);
                 return;
             }
 
@@ -493,6 +503,29 @@ public class FocusedActionServlet extends ClientServlet {
             }
             sendJsonResponse(appReq, false, refused.getMessage(), null);
         }
+    }
+
+    /** The Agent bar's data (AgentBarService), polled by the page every 10 seconds. */
+    private void handleAgentBar(AppReq appReq) throws Exception {
+        Integer workspaceId = appReq.getActiveWorkspaceId();
+        Map<String, Object> data = agentBarService.snapshot(appReq.getDataSession(), appReq.getWebUser(),
+                workspaceId == null ? 0 : workspaceId.intValue(), new java.util.Date());
+        sendJsonResponse(appReq, true, "", data);
+    }
+
+    private void handleMarkSessionEnded(AppReq appReq) throws Exception {
+        if (!isPageScriptPost(appReq.getRequest())) {
+            sendJsonResponse(appReq, false, "Mark ended from the Focused Action page.", null);
+            return;
+        }
+        int actionNextId = parseIntOr(appReq.getRequest().getParameter("actionNextId"), 0);
+        Integer workspaceId = appReq.getActiveWorkspaceId();
+        Session dataSession = appReq.getDataSession();
+        org.hibernate.Transaction tx = dataSession.beginTransaction();
+        boolean ended = agentBarService.markEnded(dataSession, appReq.getWebUser(),
+                workspaceId == null ? 0 : workspaceId.intValue(), actionNextId, new java.util.Date());
+        tx.commit();
+        sendJsonResponse(appReq, ended, ended ? "Marked ended." : "No open session on that action.", null);
     }
 
     private FocusLauncherRenderer.LauncherData buildLauncherData(AppReq appReq, ActionNext action) {

@@ -89,6 +89,13 @@ focus work.
    `#<id> · <project>`.
 2. **Agent bar with Needs you / Working / Closed**, the event table and endpoint, and the 10-second
    refresh with animation.
+   *Built 2026-12-04 (5.25.0, no migration):* no event table after all. The bar is built from stored
+   state on each poll (`AgentBarService`): live sessions by activity, and Closed = actions with a
+   reported session completed or cancelled in the last 30 minutes, with the open actions that
+   follow them (`followsActionNextId`). So a completion from the web, the MCP or an agent shows the
+   same way, with nothing for `CloseOutService` to write. Scoped to the page's active workspace,
+   like the rest of the page. A session silent for 8 hours shows as stale with a × to mark it
+   ended. Tiles link to the action (switching, like Up next).
 3. **The Concurrent mode:** field on actions and templates (web form, `apply_changes`, reads,
    template generation), Ready group, kept out of the switch bar and next-action selection, mode
    carried through close-out, and close-out skills updated to estimate attention time.

@@ -24,6 +24,7 @@ public class FocusedActionPageRenderer {
         private final FocusActionPickerRenderer pickerRenderer = new FocusActionPickerRenderer();
         private final FocusActionSearchRenderer searchRenderer = new FocusActionSearchRenderer("FocusedActionServlet");
         private final FocusLauncherRenderer launcherRenderer = new FocusLauncherRenderer();
+        private final FocusAgentBarRenderer agentBarRenderer = new FocusAgentBarRenderer();
         private final ProjectDisplayLabelService projectDisplayLabelService = new ProjectDisplayLabelService();
 
         /**
@@ -331,6 +332,7 @@ public class FocusedActionPageRenderer {
                                 .focusRequested(quickCaptureFocusRequested)
                                 .boxClass("fa-quick-capture-box"));
                 out.println("  </div>");
+                agentBarRenderer.render(out);
                 searchRenderer.renderDialog(out);
                 out.println(
                                 "  <button class=\"fa-close\" title=\"Back to Dandelion Dashboard\" onclick=\"window.location.href='"
