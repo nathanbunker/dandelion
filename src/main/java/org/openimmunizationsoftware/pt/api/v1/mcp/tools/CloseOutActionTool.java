@@ -49,7 +49,11 @@ public class CloseOutActionTool implements McpTool {
                 + "Writing a next action (successors[].description, a rewrite's description, a merge's "
                 + "combinedDescription): " + ActionDescriptionGuide.DESCRIPTION_HINT + " Always give each successor "
                 + "an estimateMinutes (default " + ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES + " when omitted): "
-                + "the person's attention time, separate from durationMinutes. The preview returns warnings for "
+                + "the person's attention time, separate from durationMinutes. Successors take the closed action's "
+                + "attentionMode unless one is given: closing a CONCURRENT action (an attended agent session) "
+                + "usually means its next step is concurrent too, and then estimateMinutes is only the time the "
+                + "person spends starting, checking in and reviewing, not how long the agent works. "
+                + "The preview returns warnings for "
                 + "descriptions over " + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with "
                 + "the project name; fix them or show them to the person before applying.";
     }
@@ -61,7 +65,9 @@ public class CloseOutActionTool implements McpTool {
                 "scheduledDate", McpSchema.string("yyyy-MM-dd, today or later; omit for undated."),
                 "notes", McpSchema.string("The brief for whoever does it."),
                 "nextActionType", McpSchema.string("Optional action type, default WILL."),
-                "estimateMinutes", McpSchema.integer(ActionDescriptionGuide.ESTIMATE_HINT)), "description");
+                "estimateMinutes", McpSchema.integer(ActionDescriptionGuide.ESTIMATE_HINT),
+                "attentionMode", McpSchema.stringEnum("FOCUS or CONCURRENT; omit to take the closed action's "
+                        + "mode.", "FOCUS", "CONCURRENT")), "description");
         Map<String, Object> change = McpSchema.object(McpSchema.properties(
                 "actionNextId", McpSchema.integer("Another open action on the same project."),
                 "asOf", McpSchema.string("Its asOf from the last read."),

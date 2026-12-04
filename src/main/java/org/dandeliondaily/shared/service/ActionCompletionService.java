@@ -346,6 +346,7 @@ public class ActionCompletionService {
                 next.setActionSet(actionSetDao.createStandardActionSet(webUser));
             }
             next.setFollowsActionNextId(Integer.valueOf(step.getActionNextId()));
+            org.openimmunizationsoftware.pt.model.ActionAttentionMode.inherit(next, step);
             actionNotesService.initialize(next, notes);
             dataSession.saveOrUpdate(next);
             created.add(next);

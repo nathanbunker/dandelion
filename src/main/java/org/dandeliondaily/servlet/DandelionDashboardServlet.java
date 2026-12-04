@@ -381,6 +381,7 @@ public class DandelionDashboardServlet extends ClientServlet {
         data.put("nextDeadlineDate", toIsoDate(action.getNextDeadlineDate(), webUser));
         data.put("linkUrl", action.getLinkUrl() != null ? action.getLinkUrl() : "");
         data.put("performedBy", action.getPerformedByAgent() != null ? action.getPerformedByAgent() : "");
+        data.put("attentionMode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(action));
         data.put("nextNote", actionNotesService.read(action));
         // Mode and time slot for mode-aware UI
         BillCode billCode = actionProject != null ? resolveBillCode(appReq.getDataSession(), actionProject) : null;
@@ -1162,6 +1163,14 @@ public class DandelionDashboardServlet extends ClientServlet {
                 }
                 for (ActionNext sibling : SharedActionSiblings.resolve(dataSession, action)) {
                     sibling.setPerformedByAgent(agentKey.length() == 0 ? null : agentKey);
+                }
+            }
+            // Attention mode: only changed when the editor sent it; one value for every linked twin.
+            String attentionMode = appReq.getRequest().getParameter("attentionMode");
+            if (attentionMode != null) {
+                String mode = org.openimmunizationsoftware.pt.model.ActionAttentionMode.parse(attentionMode);
+                for (ActionNext sibling : SharedActionSiblings.resolve(dataSession, action)) {
+                    sibling.setAttentionMode(mode);
                 }
             }
             applyEditFieldsToSiblings(appReq, dataSession, action, saveAndStart, nextActionDate,

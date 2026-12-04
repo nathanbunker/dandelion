@@ -219,7 +219,7 @@ public class McpApplyChangesService {
                     "type", "actionNextId", "asOf", "projectId", "projectRef", "description", "nextActionType",
                     "scheduledDate", "deadlineDate", "targetDate", "estimateMinutes", "notes", "addNote", "linkUrl",
                     "reason", "completedAt", "durationMinutes", "completionDescription", "outcomeNote", "followUp",
-                    "performedBy", "timeSlot",
+                    "performedBy", "attentionMode", "timeSlot",
                     "newActions", "date",
                     "actions", "ref", "name", "billCode", "tags", "currentFocus", "allowDuplicate",
                     "projectHandle", "linkedProjectIds", "addLinkedProjectIds")));
@@ -358,6 +358,9 @@ public class McpApplyChangesService {
         if (pc.error == null && item.has("performedBy")) {
             pc.newPerformedBy = parsePerformedBy(session, item, pc);
         }
+        if (pc.error == null && item.has("attentionMode")) {
+            pc.newAttentionMode = parseAttentionMode(item, pc);
+        }
         if (pc.error != null) {
             return;
         }
@@ -449,6 +452,16 @@ public class McpApplyChangesService {
             return null;
         }
         return value;
+    }
+
+    /** Reads "attentionMode": FOCUS or CONCURRENT; null or "" means FOCUS. */
+    private String parseAttentionMode(JsonNode item, PreparedChange pc) {
+        try {
+            return org.openimmunizationsoftware.pt.model.ActionAttentionMode.parse(item.get("attentionMode").isNull() ? "" : item.get("attentionMode").asText());
+        } catch (IllegalArgumentException invalid) {
+            pc.error = invalid.getMessage();
+            return null;
+        }
     }
 
     private void validateUpdate(Session session, int workspaceId, WebUser webUser, JsonNode item,
@@ -553,6 +566,13 @@ public class McpApplyChangesService {
                 return;
             }
         }
+        if (item.has("attentionMode")) {
+            pc.hasAttentionMode = true;
+            pc.attentionMode = parseAttentionMode(item, pc);
+            if (pc.error != null) {
+                return;
+            }
+        }
         if (item.has("timeSlot")) {
             pc.hasTimeSlot = true;
             pc.timeSlot = parseTimeSlot(item, pc);
@@ -588,7 +608,8 @@ public class McpApplyChangesService {
             }
         }
         if (!pc.hasDescription && !pc.hasActionType && !pc.hasEstimate && !pc.hasNotes && !pc.hasAddNote
-                && !pc.hasLinkUrl && !pc.hasProjectChange && !pc.hasPerformedBy && !pc.hasTimeSlot
+                && !pc.hasLinkUrl && !pc.hasProjectChange && !pc.hasPerformedBy && !pc.hasAttentionMode
+                && !pc.hasTimeSlot
                 && pc.addLinkedProjects == null) {
             pc.error = "At least one update field, including projectId or projectRef, must be provided.";
         }
@@ -1001,6 +1022,7 @@ public class McpApplyChangesService {
         action.setNextTargetDate(pc.newTargetDate);
         action.setLinkUrl(pc.newLinkUrl);
         action.setPerformedByAgent(pc.newPerformedBy);
+        action.setAttentionMode(pc.newAttentionMode);
         action.setNextChangeDate(McpActionContextSupport.truncatedNow());
         action.setPriorityLevel(ProjectNextActionType.defaultPriority(pc.newActionType));
         boolean billable = ProjectActionDao.isBillable(session, project);
@@ -1027,6 +1049,16 @@ public class McpApplyChangesService {
         }
         if (pc.hasPerformedBy) {
             action.setPerformedByAgent(pc.performedBy);
+        }
+        if (pc.hasAttentionMode) {
+            // One action across linked projects: every twin gets the same mode.
+            for (ActionNext sibling : SharedActionSiblings.resolve(session, action)) {
+                sibling.setAttentionMode(pc.attentionMode);
+                if (sibling.getActionNextId() != action.getActionNextId()) {
+                    sibling.setNextChangeDate(McpActionContextSupport.truncatedNow());
+                    session.update(sibling);
+                }
+            }
         }
         if (pc.hasTimeSlot) {
             action.setTimeSlot(pc.timeSlot);
@@ -1113,6 +1145,7 @@ public class McpApplyChangesService {
             action.setTimeSlot(spec.timeSlot);
             action.setActionSet(new ActionSetDao(session).createActionSet(webUser, ActionSetType.STANDARD));
             action.setFollowsActionNextId(Integer.valueOf(original.getActionNextId()));
+            org.openimmunizationsoftware.pt.model.ActionAttentionMode.inherit(action, original);
             session.save(action);
             createdIds.add(Integer.valueOf(action.getActionNextId()));
             createdActions.add(action);
@@ -1489,6 +1522,7 @@ public class McpApplyChangesService {
         String newNotes;
         String newLinkUrl;
         String newPerformedBy;
+        String newAttentionMode;
         TimeSlot newTimeSlot;
         /** Shared projects to record a new or existing action on, as one SHARED action set. */
         List<Project> linkedProjects;
@@ -1512,6 +1546,8 @@ public class McpApplyChangesService {
         String linkUrl;
         boolean hasPerformedBy;
         String performedBy;
+        boolean hasAttentionMode;
+        String attentionMode;
         boolean hasTimeSlot;
         TimeSlot timeSlot;
 

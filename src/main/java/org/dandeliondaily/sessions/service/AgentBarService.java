@@ -16,7 +16,8 @@ import org.openimmunizationsoftware.pt.model.WebUser;
 
 /**
  * The Agent bar on the Focused Action page (docs/plans/Attended Agent Sessions.md): the person's
- * agent sessions by what they need. Needs you (WAITING, longest waiting first), Working (WORKING)
+ * agent sessions by what they need. Needs you (WAITING, longest waiting first), Working (WORKING),
+ * Ready (open CONCURRENT actions scheduled today or earlier with no live session: ready to start)
  * and Closed (actions with a reported session completed or cancelled in the last
  * {@link #CLOSED_MINUTES} minutes, with the open actions that follow them). Built only from stored
  * state, so a close-out from the web, the MCP or an agent shows up the same way. Callers own the
@@ -28,6 +29,8 @@ public class AgentBarService {
     public static final int CLOSED_MINUTES = 30;
     /** A live session with no report for this long is shown as stale (the PC may have restarted). */
     public static final int STALE_HOURS = 8;
+    /** At most this many Ready tiles. */
+    public static final int READY_LIMIT = 30;
 
     private final ActionSessionService sessionService = new ActionSessionService();
 
@@ -70,6 +73,7 @@ public class AgentBarService {
                 working.add(tile);
             }
         }
+        List<Map<String, Object>> ready = ready(session, webUser, workspaceId);
         sortBy(needsYou, "activityAt", false);
         sortBy(working, "activityAt", false);
         sortBy(closed, "closedAt", true);
@@ -78,8 +82,51 @@ public class AgentBarService {
         map.put("serverNow", Long.valueOf(now.getTime()));
         map.put("needsYou", needsYou);
         map.put("working", working);
+        map.put("ready", ready);
         map.put("closed", closed);
         return map;
+    }
+
+    /**
+     * Open concurrent actions due today or earlier (overdue first, then by priority) whose session,
+     * if any, isn't live. MIGHT actions are included; they just don't count toward the day.
+     */
+    private List<Map<String, Object>> ready(Session session, WebUser webUser, int workspaceId) {
+        @SuppressWarnings("unchecked")
+        List<ActionNext> actions = session.createQuery("from ActionNext a where a.workspaceId = :ws"
+                + " and a.attentionMode = :mode and a.nextActionStatusString = 'R'"
+                + " and a.nextActionDate is not null and a.nextActionDate <= :today and a.nextDescription <> ''"
+                + " and (a.contactId = :contact or a.nextContactId = :contact)"
+                + " and not exists (from ActionSession s where s.actionNextId = a.actionNextId"
+                + " and s.activityState in ('WORKING', 'WAITING'))"
+                + " order by a.nextActionDate, a.priorityLevel desc, a.actionNextId")
+                .setParameter("ws", Integer.valueOf(workspaceId))
+                .setParameter("mode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.CONCURRENT)
+                .setParameter("today", java.sql.Date.valueOf(webUser.getLocalDateToday()))
+                .setParameter("contact", Integer.valueOf(webUser.getContactId()))
+                .setMaxResults(READY_LIMIT).list();
+        java.time.LocalDate today = webUser.getLocalDateToday();
+        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
+        for (ActionNext action : actions) {
+            if (!SessionAccess.canUse(action, webUser, workspaceId)) {
+                continue;
+            }
+            Map<String, Object> tile = new LinkedHashMap<String, Object>();
+            Project project = SessionAccess.project(session, action);
+            tile.put("actionNextId", Integer.valueOf(action.getActionNextId()));
+            tile.put("description", action.getNextDescription());
+            tile.put("projectName", project == null ? "" : project.getProjectName());
+            tile.put("projectIcon", project == null || project.getProjectIcon() == null ? "" : project.getProjectIcon().trim());
+            tile.put("agentKey", action.getPerformedByAgent());
+            tile.put("estimateMinutes", action.getNextTimeEstimate());
+            tile.put("might", Boolean.valueOf(org.openimmunizationsoftware.pt.model.ProjectNextActionType.MIGHT
+                    .equals(action.getNextActionType())));
+            java.time.LocalDate date = webUser.toLocalDate(action.getNextActionDate());
+            tile.put("overdueDays", Long.valueOf(date == null ? 0 : Math.max(0,
+                    java.time.temporal.ChronoUnit.DAYS.between(date, today))));
+            list.add(tile);
+        }
+        return list;
     }
 
     /**

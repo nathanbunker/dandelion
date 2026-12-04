@@ -1,6 +1,7 @@
 # Action Attention Modes
 
-**Status:** Idea, not yet designed
+**Status:** Concurrent built in 5.26.0 (2026-12-04), see `docs/plans/Attended Agent Sessions.md`.
+Listen is still an idea.
 **Raised:** 2026-09-30, in a planning conversation between Nathan and Claude
 **Scope:** The underlying Dandelion model, the user interface, and the MCP
 

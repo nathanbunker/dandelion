@@ -36,7 +36,7 @@ public final class CloseOutJson {
             "completionDescription", "outcomeNote", "durationMinutes", "successors", "noSuccessor", "changes",
             "confirmRows", "mode"));
     private static final Set<String> SUCCESSOR = new HashSet<String>(Arrays.asList("description", "scheduledDate",
-            "notes", "nextActionType", "estimateMinutes"));
+            "notes", "nextActionType", "estimateMinutes", "attentionMode"));
     private static final Set<String> CHANGE = new HashSet<String>(Arrays.asList("actionNextId", "asOf", "op",
             "description", "scheduledDate", "reason", "survivorActionNextId", "survivorAsOf",
             "combinedDescription"));
@@ -90,6 +90,13 @@ public final class CloseOutJson {
                         throw SessionException.bad("\"estimateMinutes\" must be a whole number of minutes.");
                     }
                     spec.estimateMinutes = Integer.valueOf(item.get("estimateMinutes").asInt());
+                }
+                if (item.hasNonNull("attentionMode")) {
+                    try {
+                        spec.attentionMode = org.openimmunizationsoftware.pt.model.ActionAttentionMode.parse(item.get("attentionMode").asText());
+                    } catch (IllegalArgumentException invalid) {
+                        throw SessionException.bad(invalid.getMessage());
+                    }
                 }
                 request.successors.add(spec);
             }

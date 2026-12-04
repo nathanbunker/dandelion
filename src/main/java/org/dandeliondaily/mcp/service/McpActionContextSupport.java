@@ -83,6 +83,7 @@ public final class McpActionContextSupport {
         }
         map.put("rescheduleLocked", action.isRescheduleLocked());
         map.put("performedBy", action.getPerformedByAgent());
+        map.put("attentionMode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(action));
         if (includePrivateContext && webUser != null) {
             Map<String, Object> sessionLink = SESSION_SERVICE.toMap(SESSION_SERVICE.find(session,
                     action.getActionNextId()), webUser);

@@ -95,6 +95,7 @@ public class SessionCommandService {
         map.put("projectName", project == null ? null : project.getProjectName());
         map.put("notes", notesService.read(action));
         map.put("performedBy", action.getPerformedByAgent());
+        map.put("attentionMode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(action));
         return map;
     }
 

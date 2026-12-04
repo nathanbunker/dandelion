@@ -236,6 +236,7 @@
     setVal('aeContact', data.nextContactId);
     setVal('aeLink', data.linkUrl);
     setVal('aePerformedBy', data.performedBy || '');
+    setVal('aeAttention', data.attentionMode || 'FOCUS');
     setVal('aeNote', data.nextNote);
     // The server re-attaches anything appended since this text was loaded, and refuses other changes.
     state.baseNote = data.nextNote == null ? '' : String(data.nextNote);
@@ -280,6 +281,7 @@
       nextDeadlineDate: val('aeDeadline').trim(),
       linkUrl: val('aeLink').trim(),
       performedBy: el('aePerformedBy') ? val('aePerformedBy') : null,
+      attentionMode: el('aeAttention') ? val('aeAttention') : null,
       nextNote: val('aeNote'),
       baseNote: state.baseNote
     };

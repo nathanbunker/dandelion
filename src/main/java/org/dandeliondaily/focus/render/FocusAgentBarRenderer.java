@@ -6,7 +6,8 @@ import java.io.PrintWriter;
  * The Agent bar on the Focused Action page, under the switch bar (docs/plans/Attended Agent
  * Sessions.md). Three groups of tiles, each with the action number large so it can be matched to
  * a terminal tab titled "#id · project": Needs you (the agent finished a turn or wants
- * permission), Working, and Closed (recently completed, with the actions created to follow).
+ * permission), Working, Ready (concurrent actions due today or earlier that aren't running: click
+ * one, look at it, then Start it) and Closed (recently completed, with the actions that follow).
  *
  * The page asks FocusedActionServlet?action=agentBar (AgentBarService) on load, then every 10
  * seconds while visible and every minute while hidden, at once when it becomes visible again.
@@ -23,6 +24,7 @@ public class FocusAgentBarRenderer {
         out.println("  <section id=\"fa-agentbar\" class=\"fa-agentbar\" aria-label=\"Agent sessions\" hidden>");
         group(out, "needs", "Needs you");
         group(out, "working", "Working");
+        group(out, "ready", "Ready");
         group(out, "closed", "Closed");
         out.println("  </section>");
         printScript(out);
@@ -54,6 +56,10 @@ public class FocusAgentBarRenderer {
         out.println("  .fa-ab-group-needs .fa-ab-id { color: #8a4f00; }");
         out.println("  .fa-ab-group-working .fa-ab-tile { border-color: #b9c8e6; background: #f3f6fd; }");
         out.println("  .fa-ab-group-working .fa-ab-meta::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #4a72c4; vertical-align: 0; animation: fa-ab-pulse 1.6s ease-in-out infinite; }");
+        out.println("  .fa-ab-group-ready .fa-ab-tile { border-style: dashed; border-color: #a9bba6; background: #fbfdfa; }");
+        out.println("  .fa-ab-group-ready .fa-ab-id { color: #4a6350; }");
+        out.println("  .fa-ab-group-ready .fa-ab-might { font-style: italic; }");
+        out.println("  .fa-ab-overdue { color: #a33; font-weight: 600; }");
         out.println("  .fa-ab-group-closed .fa-ab-tile { width: auto; min-width: 230px; max-width: 380px; border-color: #b7d3b2; background: #eff7ed; }");
         out.println("  .fa-ab-group-closed .fa-ab-meta { overflow: visible; }");
         out.println("  .fa-ab-group-closed .fa-ab-id { color: #2f7a2f; text-decoration: line-through; text-decoration-thickness: 2px; }");
@@ -114,6 +120,16 @@ public class FocusAgentBarRenderer {
         out.println("      }");
         out.println("      return;");
         out.println("    }");
+        out.println("    if (group === 'ready') {");
+        out.println("      var parts = [];");
+        out.println("      if (t.agentKey) { parts.push(faAbAgent(t.agentKey)); }");
+        out.println("      if (t.might) { parts.push('might'); }");
+        out.println("      if (t.estimateMinutes) { parts.push(t.estimateMinutes + 'm of you'); }");
+        out.println("      meta.textContent = parts.length ? parts.join(' \u00b7 ') : 'ready to start';");
+        out.println("      if (t.overdueDays > 0) { meta.appendChild(document.createTextNode(' \u00b7 ')); meta.appendChild(faAbSpan('fa-ab-overdue', t.overdueDays === 1 ? 'yesterday' : t.overdueDays + 'd late')); }");
+        out.println("      el.classList.toggle('fa-ab-might', !!t.might);");
+        out.println("      return;");
+        out.println("    }");
         out.println("    var since = faAbAge(now - (t.activityAt || now));");
         out.println("    var text = faAbAgent(t.agentKey) + ' \\u00b7 ';");
         out.println("    if (t.stale) { text += 'no word for ' + since; }");
@@ -153,7 +169,7 @@ public class FocusAgentBarRenderer {
         out.println("  }");
         out.println("  // Hides empty groups, and the bar when nothing is left, once leaving tiles are gone.");
         out.println("  function faAbTidy() {");
-        out.println("    var any = false; var groups = ['needs', 'working', 'closed'];");
+        out.println("    var any = false; var groups = ['needs', 'working', 'ready', 'closed'];");
         out.println("    for (var g = 0; g < groups.length; g++) {");
         out.println("      var wrap = document.getElementById('fa-ab-' + groups[g]); var box = document.getElementById('fa-ab-' + groups[g] + '-tiles');");
         out.println("      var has = box && box.children.length > 0; if (wrap) { wrap.hidden = !has; } any = any || has;");
@@ -162,7 +178,8 @@ public class FocusAgentBarRenderer {
         out.println("  }");
         out.println("  function faAbRender(d) {");
         out.println("    var now = d.serverNow || Date.now();");
-        out.println("    var shown = faAbGroup('needs', d.needsYou || [], now) + faAbGroup('working', d.working || [], now) + faAbGroup('closed', d.closed || [], now);");
+        out.println("    var shown = faAbGroup('needs', d.needsYou || [], now) + faAbGroup('working', d.working || [], now)"
+                + " + faAbGroup('ready', d.ready || [], now) + faAbGroup('closed', d.closed || [], now);");
         out.println("    var bar = document.getElementById('fa-agentbar'); if (bar && shown) { bar.hidden = false; }");
         out.println("    faAbTidy();");
         out.println("    if (typeof faFitPanels === 'function') { faFitPanels(); }");

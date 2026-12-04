@@ -177,6 +177,7 @@ public class LinkedProjectShareService {
                 copy.setNextTargetDate(source.getNextTargetDate());
                 copy.setLinkUrl(source.getLinkUrl());
                 copy.setPerformedByAgent(source.getPerformedByAgent());
+                copy.setAttentionMode(source.getAttentionMode());
                 copy.setPriorityLevel(source.getPriorityLevel());
                 copy.setNextChangeDate(source.getNextChangeDate() == null ? new Date() : source.getNextChangeDate());
                 boolean billable = ProjectActionDao.isBillable(session, project);

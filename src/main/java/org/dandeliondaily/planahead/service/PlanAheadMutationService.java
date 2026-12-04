@@ -446,6 +446,7 @@ public class PlanAheadMutationService {
         edit.notes = n(appReq.getRequest().getParameter("nextNote"));
         Integer projectId = parseIntegerOrNull(appReq.getRequest().getParameter("projectId"));
         edit.projectId = projectId == null ? Integer.valueOf(0) : projectId;
+        edit.attentionMode = appReq.getRequest().getParameter("attentionMode");
         // "Performed by" and the agent handoff are only changed when the form sent them, so older
         // callers of saveTemplate leave them as they are.
         if (appReq.getRequest().getParameter("performedByAgent") != null) {

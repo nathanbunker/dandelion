@@ -44,6 +44,7 @@ public class ActionNext implements java.io.Serializable {
     private Set<GamePointLedger> gamePointEntries = new HashSet<>();
     private String nextNotes;
     private String performedByAgent;
+    private String attentionMode;
     private Integer followsActionNextId;
     private ActionSet actionSet;
 
@@ -295,6 +296,19 @@ public class ActionNext implements java.io.Serializable {
     }
 
     /** The agent key (e.g. claude-code) that performs this action, or null when a person does. */
+    /** FOCUS (or null) or CONCURRENT: see ActionAttentionMode and src/db/v5.20.sql. */
+    public String getAttentionMode() {
+        return attentionMode;
+    }
+
+    public void setAttentionMode(String attentionMode) {
+        this.attentionMode = attentionMode;
+    }
+
+    public boolean isConcurrent() {
+        return ActionAttentionMode.CONCURRENT.equals(attentionMode);
+    }
+
     public String getPerformedByAgent() {
         return performedByAgent;
     }

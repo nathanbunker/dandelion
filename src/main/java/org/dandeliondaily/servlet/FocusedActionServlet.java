@@ -602,6 +602,7 @@ public class FocusedActionServlet extends ClientServlet {
         List<ActionNext> queue = dashboardCurrentActionService.buildOrderedCycleList(appReq.getWebUser(),
                 appReq.getDataSession());
         int afterId = workedAction != null ? workedAction.getActionNextId() : picked.getActionNextId();
+        queue.removeIf(a -> a.isConcurrent() && a.getActionNextId() != afterId);
         ActionNext shown = queueFilter.firstShownAfter(queue, afterId);
         if (shown == null) {
             return;
@@ -646,18 +647,29 @@ public class FocusedActionServlet extends ClientServlet {
 
         int currentId = currentAction == null ? 0 : currentAction.getActionNextId();
         int currentIndex = -1;
+        int allCurrentIndex = -1;
+        // Concurrent actions wait in the Agent bar's Ready group: they stay on the day strip (they
+        // are part of the day's load) but not in Up next, unless one is the current action.
+        List<FocusActionPickerRenderer.Row> allRows = new ArrayList<FocusActionPickerRenderer.Row>();
         List<FocusActionPickerRenderer.Row> queueRows = new ArrayList<FocusActionPickerRenderer.Row>();
         List<FocusActionPickerRenderer.Row> overdueRows = new ArrayList<FocusActionPickerRenderer.Row>();
         List<FocusActionPickerRenderer.Row> todayRows = new ArrayList<FocusActionPickerRenderer.Row>();
         for (ActionNext queued : orderedList) {
             boolean current = queued.getActionNextId() == currentId;
-            if (current) {
-                currentIndex = queueRows.size();
-            }
             LocalDate date = toLocalDate(queued.getNextActionDate(), webUser);
             boolean overdue = date != null && date.isBefore(today);
             FocusActionPickerRenderer.Row row = buildPickerRow(dataSession, queued, minutesToday, current, false,
                     overdue ? formatShortDate(date) : "");
+            if (current) {
+                allCurrentIndex = allRows.size();
+            }
+            allRows.add(row);
+            if (queued.isConcurrent() && !current) {
+                continue;
+            }
+            if (current) {
+                currentIndex = queueRows.size();
+            }
             queueRows.add(row);
             (overdue ? overdueRows : todayRows).add(row);
         }
@@ -679,9 +691,9 @@ public class FocusedActionServlet extends ClientServlet {
                         queueRows.subList(nextIndex, Math.min(queueRows.size(), nextIndex + UP_NEXT_PANEL_LIMIT)))
                 : new ArrayList<FocusActionPickerRenderer.Row>();
         List<FocusActionPickerRenderer.Row> remaining = new ArrayList<FocusActionPickerRenderer.Row>();
-        int start = Math.max(0, currentIndex);
-        remaining.addAll(queueRows.subList(start, queueRows.size()));
-        remaining.addAll(queueRows.subList(0, start));
+        int start = Math.max(0, allCurrentIndex);
+        remaining.addAll(allRows.subList(start, allRows.size()));
+        remaining.addAll(allRows.subList(0, start));
         return new FocusedActionPageRenderer.UpNextData(groups, nextItem, nextIndex + 1, queueRows.size(),
                 currentIndex >= 0, upcoming).withRemaining(remaining).withAfterDone(firstOtherThan(queueRows, currentId))
                 .withQueueFilter(queueFilter, hiddenCount);
@@ -1087,12 +1099,14 @@ public class FocusedActionServlet extends ClientServlet {
                 continue;
             }
             ActionNext item = (ActionNext) appReq.getDataSession().get(ActionNext.class, slotId);
-            if (item == null || item.getNextActionStatus() == ProjectNextActionStatus.CANCELLED) {
+            // Concurrent actions live in the Agent bar, not the switch bar.
+            if (item == null || item.getNextActionStatus() == ProjectNextActionStatus.CANCELLED
+                    || item.isConcurrent()) {
                 unavailableIds.add(slotId);
             }
         }
         slotIds = switchSlotService.place(slotIds, recentActionIds,
-                action == null ? 0 : action.getActionNextId(), unavailableIds);
+                action == null || action.isConcurrent() ? 0 : action.getActionNextId(), unavailableIds);
         session.setAttribute(SESSION_SWITCH_SLOT_IDS, new ArrayList<Integer>(slotIds));
         return slotIds;
     }

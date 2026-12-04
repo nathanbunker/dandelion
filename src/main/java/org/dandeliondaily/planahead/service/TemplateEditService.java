@@ -114,6 +114,8 @@ public class TemplateEditService {
         public String notes;
         /** 0 for no project. */
         public Integer projectId;
+        /** FOCUS or CONCURRENT (ActionAttentionMode); null leaves it as it is. */
+        public String attentionMode;
         /** When true, "Performed by" and the agent handoff below are replaced. */
         public boolean agentSent;
         /** An agent key, or empty for a person. */
@@ -346,6 +348,9 @@ public class TemplateEditService {
         action.setLinkUrl(linkUrl);
         if (agentFields != null) {
             action.setPerformedByAgent(agentFields.agentKey);
+        }
+        if (edit.attentionMode != null) {
+            action.setAttentionMode(org.openimmunizationsoftware.pt.model.ActionAttentionMode.parse(edit.attentionMode));
         }
         if (personal) {
             action.setTimeSlot(timeSlot);

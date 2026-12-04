@@ -172,6 +172,13 @@ public class ApplyChangesTool implements McpTool {
                                 + "codex), separate from the assignee; \"\" or null means a person does it. For "
                                 + "create_action and update_action (not on template-generated actions: set it on the "
                                 + "template)."),
+                        "attentionMode", McpSchema.stringEnum("FOCUS (full attention, the default) or "
+                                + "CONCURRENT: runs alongside other work, such as an attended agent session that "
+                                + "Nathan starts and checks on. A concurrent action shows in the Focused page's Agent "
+                                + "bar Ready group instead of being picked as the next action, and its estimateMinutes "
+                                + "is his attention time (start, check in, review), not how long the work runs. For "
+                                + "create_action and update_action; follow-ups of a concurrent action are concurrent "
+                                + "unless set.", "FOCUS", "CONCURRENT"),
                         "timeSlot", timeSlotSchema(),
                         "linkedProjectIds", McpSchema.array("For create_action: shared projects to record the "
                                 + "action on as well. " + LINKED_PROJECTS_HINT, McpSchema.integer(null)),

@@ -99,6 +99,17 @@ focus work.
 3. **The Concurrent mode:** field on actions and templates (web form, `apply_changes`, reads,
    template generation), Ready group, kept out of the switch bar and next-action selection, mode
    carried through close-out, and close-out skills updated to estimate attention time.
+   *Built 2026-12-04 (5.26.0, migration v5.20):* `action_next.attention_mode` (NULL/FOCUS or
+   CONCURRENT; `ActionAttentionMode`). Set in the shared Edit Action dialog (next to Performed by,
+   applied to linked twins), the Templates page, `apply_changes` create/update, `update_template`
+   and close-out successors; read back as `attentionMode` in action reads, templates and the
+   session brief. Template instances and linked copies copy it; follow-ups inherit it unless set
+   (`ActionAttentionMode.inherit`, called from `ActionCompletionService.createFollowUp`, the
+   sentence follow-up and `complete_action`'s `followUp`). Concurrent actions leave the switch
+   bar, Up next and the automatic pick (Done, the queue filter), but stay on the day strip and in
+   the day's load. Ready: open concurrent actions dated today or earlier with no live session,
+   overdue first, MIGHT included and marked. The close-out command and skill on the PC say to
+   keep the mode and estimate attention minutes.
 4. **Day load:** make sure concurrent attention estimates are counted in the planning reads
    (`MCP-Feedback.md`, I-3).
 

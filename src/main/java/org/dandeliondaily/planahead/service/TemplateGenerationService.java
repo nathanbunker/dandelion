@@ -476,6 +476,7 @@ public class TemplateGenerationService {
      */
     static void copyAgentFields(ActionNext template, ActionNext instance) {
         instance.setPerformedByAgent(template.getPerformedByAgent());
+        instance.setAttentionMode(template.getAttentionMode());
     }
 
     private int cancelFutureReadyInstances(Session session, int templateActionNextId,

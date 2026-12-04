@@ -143,15 +143,27 @@ public class ActionEditorRenderer {
                 out.println("      </div>");
 
                 // Who does it: a person (the assignee above) or an agent. Separate from the assignee.
-                out.println("      <div class=\"ae-field\">");
-                out.println("        <label class=\"ae-label\" for=\"aePerformedBy\">Performed by</label>");
-                out.println("        <select id=\"aePerformedBy\">");
-                out.println("          <option value=\"\">a person</option>");
+                // Attention: Focus, or Concurrent (runs alongside other work, e.g. an attended agent session).
+                out.println("      <div class=\"ae-grid2\">");
+                out.println("        <div class=\"ae-field\">");
+                out.println("          <label class=\"ae-label\" for=\"aePerformedBy\">Performed by</label>");
+                out.println("          <select id=\"aePerformedBy\">");
+                out.println("            <option value=\"\">a person</option>");
                 for (String[] agent : agentOptions) {
-                        out.println("          <option value=\"" + escapeHtml(agent[0]) + "\">" + escapeHtml(agent[1])
+                        out.println("            <option value=\"" + escapeHtml(agent[0]) + "\">" + escapeHtml(agent[1])
                                         + " (agent)</option>");
                 }
-                out.println("        </select>");
+                out.println("          </select>");
+                out.println("        </div>");
+                out.println("        <div class=\"ae-field\">");
+                out.println("          <label class=\"ae-label\" for=\"aeAttention\">Attention</label>");
+                out.println("          <select id=\"aeAttention\" title=\"Concurrent: runs alongside other work (start it, check"
+                                + " in, review). It waits in the Agent bar's Ready list instead of being picked as the next"
+                                + " action; its estimate is your attention time.\">");
+                out.println("            <option value=\"FOCUS\">Focus</option>");
+                out.println("            <option value=\"CONCURRENT\">Concurrent (runs alongside)</option>");
+                out.println("          </select>");
+                out.println("        </div>");
                 out.println("      </div>");
 
                 out.println("      <div class=\"ae-field\">");

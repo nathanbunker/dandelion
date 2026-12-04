@@ -86,7 +86,12 @@ public class UpdateTemplateTool implements McpTool {
                         ProjectNextActionType.WOULD_LIKE_TO),
                 "timeSlot", McpSchema.stringEnum("Personal templates only.", "WAKE", "MORNING", "AFTERNOON",
                         "EVENING"),
-                "estimateMinutes", McpSchema.integer("Estimate for each generated action, in minutes."),
+                "estimateMinutes", McpSchema.integer("Estimate for each generated action, in minutes. For a "
+                        + "CONCURRENT template, the person's attention time (start, check in, review), not how "
+                        + "long the work runs."),
+                "attentionMode", McpSchema.stringEnum("FOCUS (full attention, the default) or CONCURRENT (runs "
+                        + "alongside other work, such as an attended agent session: shown in the Focused page's "
+                        + "Agent bar Ready group, not picked as the next action).", "FOCUS", "CONCURRENT"),
                 "projectId", McpSchema.integer("The project; null or 0 for none."),
                 "linkUrl", McpSchema.string("A link shown on each generated action; null clears it."),
                 "notes", McpSchema.string("Replaces the template's notes (an agent's standing instructions); "

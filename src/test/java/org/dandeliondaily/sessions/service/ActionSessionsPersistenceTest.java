@@ -1228,6 +1228,57 @@ public class ActionSessionsPersistenceTest {
         assertFalse(preview(bad).isOk());
     }
 
+    private List<Integer> readyIds() {
+        Map<String, Object> bar = request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return new AgentBarService().snapshot(session, webUser, WORKSPACE_ID, new Date());
+            }
+        });
+        List<Integer> ids = new ArrayList<Integer>();
+        for (Object tile : (List<?>) bar.get("ready")) {
+            ids.add((Integer) ((Map<?, ?>) tile).get("actionNextId"));
+        }
+        return ids;
+    }
+
+    @Test
+    public void concurrentModeCarriesThroughCloseOutAndFillsReady() throws Exception {
+        int closed = action(PROJECT_ID, "build the loader", today(), null, null);
+        exec("update action_next set attention_mode = 'CONCURRENT' where action_next_id = " + closed);
+        assertTrue(readyIds().contains(Integer.valueOf(closed)));
+        CloseOutService.Request request = closeOut(closed);
+        request.successors.get(0).scheduledDate = today();
+        CloseOutService.SuccessorSpec focus = new CloseOutService.SuccessorSpec();
+        focus.description = "Decide on the loader design";
+        focus.attentionMode = "FOCUS";
+        request.successors.add(focus);
+        CloseOutService.Plan plan = preview(request);
+        assertTrue(plan.errors.toString(), plan.isOk());
+        Map<String, Object> inheritedRow = CloseOutService.rowMap(plan.rows.get(plan.rows.size() - 2));
+        assertEquals("CONCURRENT", ((Map<?, ?>) inheritedRow.get("after")).get("attentionMode"));
+        confirm(request, plan);
+        List<?> ids = (List<?>) apply(request, null).get("successorActionNextIds");
+        assertEquals("CONCURRENT", string("select attention_mode from action_next where action_next_id = " + ids.get(0)));
+        assertEquals("FOCUS", string("select attention_mode from action_next where action_next_id = " + ids.get(1)));
+
+        // Ready: open concurrent actions due today or earlier, not running; MIGHT included.
+        List<Integer> ready = readyIds();
+        assertFalse(ready.contains(Integer.valueOf(closed)));
+        assertTrue(ready.contains(ids.get(0)));
+        assertFalse(ready.contains(ids.get(1)));
+        int later = action(PROJECT_ID, "next week's agent step", today().plusDays(3), null, null);
+        int might = action(PROJECT_ID, "maybe an agent step", today().minusDays(1), null, null);
+        exec("update action_next set attention_mode = 'CONCURRENT' where action_next_id in (" + later + ", " + might + ")",
+                "update action_next set next_action_type = 'MIGHT' where action_next_id = " + might);
+        ready = readyIds();
+        assertFalse(ready.contains(Integer.valueOf(later)));
+        assertEquals(Integer.valueOf(might), ready.get(0));
+        // Running (a live session) moves it out of Ready.
+        int running = ((Integer) ids.get(0)).intValue();
+        launch(running, "start");
+        assertFalse(readyIds().contains(Integer.valueOf(running)));
+    }
+
     @Test
     public void editAfterPreviewRefusesNamingTheRowAndNoSuccessorNeedsAChoice() throws Exception {
         int closed = action(PROJECT_ID, "draft plan", today(), null, null);

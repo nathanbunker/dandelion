@@ -204,6 +204,14 @@ public class McpTemplateService {
         if (args.has("projectId")) {
             edit.projectId = Integer.valueOf(intValue(args, "projectId", 0));
         }
+        if (args.has("attentionMode")) {
+            String mode = args.get("attentionMode").isNull() ? "" : args.get("attentionMode").asText();
+            try {
+                edit.attentionMode = org.openimmunizationsoftware.pt.model.ActionAttentionMode.parse(mode);
+            } catch (IllegalArgumentException invalid) {
+                throw new McpToolException("invalid_arguments", invalid.getMessage());
+            }
+        }
         if (args.has("agent")) {
             readAgent(session, args.get("agent"), existing, edit);
         }
@@ -318,6 +326,7 @@ public class McpTemplateService {
             map.put("nextActionType", template.getNextActionType());
         }
         map.put("estimateMinutes", template.getNextTimeEstimate());
+        map.put("attentionMode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(template));
         map.put("linkUrl", template.getLinkUrl());
         map.put("notes", template.getNextNotes());
         if (template.getPerformedByAgent() != null && template.getPerformedByAgent().length() > 0) {

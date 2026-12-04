@@ -577,6 +577,7 @@ public class TemplateManagementServlet extends ClientServlet {
                 out.println("function tmplAppendAgent(params, key) {");
                 out.println("  var a = document.getElementById('tmplAgent_' + key); if (!a) { return; }");
                 out.println("  params.append('performedByAgent', a.value);");
+                out.println("  var att = document.getElementById('tmplAttention_' + key); if (att) { params.append('attentionMode', att.value); }");
                 out.println("  ['HandoffMode','HandoffTemplateId','HandoffProjectId','WorkloadKey'].forEach(function (f) {");
                 out.println("    var el = document.getElementById('tmplAgent' + f + '_' + key);");
                 out.println("    params.append('agent' + f, el ? el.value : '');");
@@ -855,6 +856,13 @@ public class TemplateManagementServlet extends ClientServlet {
                 String mode = config == null || config.getHandoffMode() == null ? "SAME_PROJECT_REVIEW"
                                 : config.getHandoffMode();
                 StringBuilder sb = new StringBuilder();
+                boolean concurrent = template != null && template.isConcurrent();
+                sb.append("<label>Attention</label><select id='tmplAttention_").append(key).append("'")
+                                .append(" title='Concurrent: runs alongside other work (start it, check in); its estimate is your attention time'>");
+                sb.append("<option value='FOCUS'").append(concurrent ? "" : " selected").append(">Focus</option>");
+                sb.append("<option value='CONCURRENT'").append(concurrent ? " selected" : "")
+                                .append(">Concurrent (runs alongside)</option>");
+                sb.append("</select>");
                 sb.append("<label>Performed by</label><select id='tmplAgent_").append(key).append("'>");
                 sb.append("<option value=''").append(current.length() == 0 ? " selected" : "").append(">a person</option>");
                 for (org.openimmunizationsoftware.pt.model.Agent agent : catalog.listActive(appReq.getDataSession())) {

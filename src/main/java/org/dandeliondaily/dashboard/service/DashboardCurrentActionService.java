@@ -433,6 +433,7 @@ public class DashboardCurrentActionService {
         if (followUp != null && sourceAction != null) {
             Transaction trans = dataSession.beginTransaction();
             followUp.setFollowsActionNextId(Integer.valueOf(sourceAction.getActionNextId()));
+            org.openimmunizationsoftware.pt.model.ActionAttentionMode.inherit(followUp, sourceAction);
             dataSession.update(followUp);
             trans.commit();
         }
@@ -452,6 +453,8 @@ public class DashboardCurrentActionService {
         if (excludeActionNextId > 0) {
             orderedList.removeIf(pa -> pa.getActionNextId() == excludeActionNextId);
         }
+        // Concurrent actions are started from the Agent bar's Ready group, never picked automatically.
+        orderedList.removeIf(ActionNext::isConcurrent);
         if (orderedList.isEmpty()) {
             return null;
         }
@@ -477,6 +480,9 @@ public class DashboardCurrentActionService {
     public ActionNext selectNextAfterCurrentInList(WebUser webUser, Session dataSession,
             int currentActionId) {
         List<ActionNext> orderedList = buildOrderedCycleList(webUser, dataSession);
+        // Concurrent actions are skipped (they wait in the Agent bar), but the current one keeps its
+        // place so the action after it is still found.
+        orderedList.removeIf(pa -> pa.isConcurrent() && pa.getActionNextId() != currentActionId);
         for (int i = 0; i < orderedList.size(); i++) {
             if (orderedList.get(i).getActionNextId() != currentActionId) {
                 continue;

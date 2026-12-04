@@ -74,6 +74,8 @@ public class CloseOutService {
         public String actionType;
         /** The person's attention time; null means the default (ActionDescriptionGuide). */
         public Integer estimateMinutes;
+        /** FOCUS or CONCURRENT; null takes the closed action's mode. */
+        public String attentionMode;
 
         public int estimateOrDefault() {
             return estimateMinutes == null ? ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES
@@ -133,6 +135,7 @@ public class CloseOutService {
         public String afterStatus;
         /** New next actions only: the estimate it will get. */
         public Integer afterEstimateMinutes;
+        public String afterAttentionMode;
         /** Completion and outcome (completed row) or the brief (new next action). */
         public String detail;
     }
@@ -411,6 +414,8 @@ public class CloseOutService {
             row.afterDate = successor.scheduledDate == null ? null : successor.scheduledDate.toString();
             row.afterStatus = ProjectNextActionStatus.READY.getId();
             row.afterEstimateMinutes = Integer.valueOf(successor.estimateOrDefault());
+            row.afterAttentionMode = successor.attentionMode != null ? successor.attentionMode
+                    : org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(closed);
             plan.warnings.addAll(ActionDescriptionGuide.warnings(successors.size() == 1 ? "The next action"
                     : "Next action " + successorNumber, row.afterDescription, row.projectName));
             row.detail = successor.notes == null || successor.notes.trim().length() == 0 ? null
@@ -638,6 +643,8 @@ public class CloseOutService {
         action.setNextDescription(text);
         action.setNextSummary(text);
         action.setNextTimeEstimate(Integer.valueOf(spec.estimateOrDefault()));
+        // Null inherits the closed action's mode (ActionCompletionService.createFollowUp).
+        action.setAttentionMode(spec.attentionMode);
         action.setNextActionStatus(ProjectNextActionStatus.READY);
         action.setNextActionDate(spec.scheduledDate == null ? null : java.sql.Date.valueOf(spec.scheduledDate));
         action.setLinkUrl("");
@@ -696,6 +703,9 @@ public class CloseOutService {
         after.put("description", row.afterDescription);
         after.put("scheduledDate", row.afterDate);
         after.put("status", row.afterStatus);
+        if (row.afterAttentionMode != null) {
+            after.put("attentionMode", row.afterAttentionMode);
+        }
         if (row.afterEstimateMinutes != null) {
             after.put("estimateMinutes", row.afterEstimateMinutes);
         }
