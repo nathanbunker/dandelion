@@ -817,6 +817,51 @@ public class ActionSessionsPersistenceTest {
         assertEquals(bSession, string("select session_id from action_session where action_next_id = " + actionId));
     }
 
+    private Map<String, Object> activity(final int launchId, final String state) {
+        return request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return launchService.activity(session, webUser, launchId, state, new Date());
+            }
+        });
+    }
+
+    private String activityOf(int actionId) throws SQLException {
+        return string("select activity_state from action_session where action_next_id = " + actionId);
+    }
+
+    @Test
+    public void activityFollowsTheOwningLaunchAndEndedIsFinal() throws Exception {
+        final int actionId = action(PROJECT_ID, "build the loader", today(), null, null);
+        final int a = launch(actionId, "start");
+        assertEquals("WORKING", activityOf(actionId));
+        assertEquals(Boolean.TRUE, activity(a, "WAITING").get("applied"));
+        assertEquals("WAITING", activityOf(actionId));
+        // A bail leaves the session state alone; the Stop hook after it still says WAITING.
+        exec("update action_session set session_state = 'BAILED' where action_next_id = " + actionId);
+        assertEquals(Boolean.TRUE, activity(a, "WORKING").get("applied"));
+        assertEquals("BAILED", string("select session_state from action_session where action_next_id = " + actionId));
+        // A newer launch owns it now: A's reports change nothing.
+        final int b = launch(actionId, "start");
+        assertEquals("WORKING", activityOf(actionId));
+        assertEquals(Boolean.FALSE, activity(a, "WAITING").get("applied"));
+        assertEquals("WORKING", activityOf(actionId));
+        // B's window closes: ENDED, and a late report from it can't revive it.
+        request(new Work<Object>() {
+            public Object run(Session session, WebUser webUser) {
+                return launchService.end(session, webUser, b, new Date());
+            }
+        });
+        assertEquals("ENDED", activityOf(actionId));
+        assertEquals(Boolean.FALSE, activity(b, "WORKING").get("applied"));
+        assertEquals("ENDED", activityOf(actionId));
+        try {
+            activity(b, "ENDED");
+            fail("ENDED is reported by session-end only");
+        } catch (SessionException expected) {
+            assertEquals(400, expected.getStatus());
+        }
+    }
+
     @Test
     public void bailWritesNotesOnlyAndParkIsOneRetrySafeHistoryEntry() throws Exception {
         final int actionId = action(PROJECT_ID, "write the plan", today(), null, null);

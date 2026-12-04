@@ -19,6 +19,8 @@ public class ActionSession implements Serializable {
     private Integer launchId;
     private Integer runId;
     private String sessionState;
+    private String activityState;
+    private Date activityDate;
     private String source;
     private int version;
 
@@ -92,6 +94,23 @@ public class ActionSession implements Serializable {
 
     public void setSessionState(String sessionState) {
         this.sessionState = sessionState;
+    }
+
+    /** WORKING, WAITING or ENDED; null when nothing was reported (src/db/v5.19.sql). */
+    public String getActivityState() {
+        return activityState;
+    }
+
+    public void setActivityState(String activityState) {
+        this.activityState = activityState;
+    }
+
+    public Date getActivityDate() {
+        return activityDate;
+    }
+
+    public void setActivityDate(Date activityDate) {
+        this.activityDate = activityDate;
     }
 
     public String getSource() {

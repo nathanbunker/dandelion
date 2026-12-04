@@ -77,6 +77,16 @@ focus work.
    layout switcher and the saved preference, which defaults to A today; the default becomes C.
 1. **Session states, hooks and tab titles.** Migration for the new states, hook scripts in
    `C:\brain\scripts\`, `ENDED` on session end, stale handling for Codex. Useful on its own.
+   *Built 2026-12-04 (5.24.0, migration v5.19):* activity is its own field on the session link
+   (`activity_state`, `activity_date`), not new values of `session_state`, so a Stop hook right
+   after /bail can't erase BAILED (which drives "offer to finish or close out" on resume).
+   WORKING comes from session-start, UserPromptSubmit and PostToolUse (so approving a permission
+   flips it back); WAITING from Stop, Notification and PermissionRequest; ENDED from SessionEnd or
+   the wrapper seeing the process exit (Codex too, so Codex needs no stale rule for ending).
+   Codex 0.173 has UserPromptSubmit, PostToolUse, Stop and PermissionRequest hooks. Only the
+   launch that owns the link can report; ENDED is final for a launch. Endpoint:
+   `POST v1/launcher/launches/{id}/activity {state}`. Tab title and Claude `--name`:
+   `#<id> · <project>`.
 2. **Agent bar with Needs you / Working / Closed**, the event table and endpoint, and the 10-second
    refresh with animation.
 3. **The Concurrent mode:** field on actions and templates (web form, `apply_changes`, reads,

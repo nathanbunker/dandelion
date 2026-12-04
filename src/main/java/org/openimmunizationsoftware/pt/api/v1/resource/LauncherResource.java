@@ -57,6 +57,10 @@ public class LauncherResource extends SessionApiSupport {
         public String sessionId;
     }
 
+    public static class ActivityReport {
+        public String state;
+    }
+
     public static class BailRequest {
         public String text;
     }
@@ -127,6 +131,17 @@ public class LauncherResource extends SessionApiSupport {
         return handle(new Work() {
             public Object run(Session session, WebUser webUser, int workspaceId, int clientId) {
                 return launchService.end(session, webUser, launchId, now());
+            }
+        });
+    }
+
+    @POST
+    @Path("/launches/{launchId}/activity")
+    public Response activity(@PathParam("launchId") final int launchId, final ActivityReport body) {
+        requireLauncher();
+        return handle(new Work() {
+            public Object run(Session session, WebUser webUser, int workspaceId, int clientId) {
+                return launchService.activity(session, webUser, launchId, body == null ? null : body.state, now());
             }
         });
     }

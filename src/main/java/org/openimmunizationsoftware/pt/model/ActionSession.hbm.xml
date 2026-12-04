@@ -32,6 +32,12 @@
     <property name="sessionState" type="string">
       <column name="session_state" length="10" not-null="true" />
     </property>
+    <property name="activityState" type="string">
+      <column name="activity_state" length="10" />
+    </property>
+    <property name="activityDate" type="timestamp">
+      <column name="activity_date" />
+    </property>
     <property name="source" type="string">
       <column name="source" length="10" not-null="true" />
     </property>

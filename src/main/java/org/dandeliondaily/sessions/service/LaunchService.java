@@ -293,6 +293,9 @@ public class LaunchService {
         Map<String, Object> actionMap = new LinkedHashMap<String, Object>();
         actionMap.put("actionNextId", Integer.valueOf(action.getActionNextId()));
         actionMap.put("projectId", Integer.valueOf(action.getProjectId()));
+        org.openimmunizationsoftware.pt.model.Project project = SessionAccess.project(session, action);
+        // For the terminal tab title (#id · project), so the window matches the Agent bar.
+        actionMap.put("projectName", project == null ? null : project.getProjectName());
         response.put("action", actionMap);
         if (resolved.agentKey != null) {
             Map<String, Object> agent = new LinkedHashMap<String, Object>();
@@ -337,6 +340,10 @@ public class LaunchService {
         ActionSession saved = sessionService.save(session, launch.getActionNextId(), launch.getAgentKey(),
                 sessionId.toLowerCase(), launch.getFolderRootKey(), launch.getFolderRelativePath(),
                 Integer.valueOf(launch.getLaunchId()), null, ActionSessionService.SOURCE_LAUNCH, now);
+        if (saved != null) {
+            sessionService.setActivity(session, launch.getActionNextId(), launchId,
+                    ActionSessionService.ACTIVITY_WORKING, now);
+        }
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("launchId", Integer.valueOf(launchId));
         result.put("actionNextId", Integer.valueOf(launch.getActionNextId()));
@@ -352,6 +359,10 @@ public class LaunchService {
         ActionLaunch launch = requireRedeemed(session, webUser, launchId);
         boolean touched = launch.getBoundSessionId() != null
                 && sessionService.touch(session, launch.getActionNextId(), launchId, null, now);
+        if (touched) {
+            sessionService.setActivity(session, launch.getActionNextId(), launchId,
+                    ActionSessionService.ACTIVITY_ENDED, now);
+        }
         if (launch.getEndedDate() == null) {
             launch.setEndedDate(now);
             session.update(launch);
@@ -359,6 +370,25 @@ public class LaunchService {
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("launchId", Integer.valueOf(launchId));
         result.put("applied", Boolean.valueOf(touched));
+        return result;
+    }
+
+    /**
+     * The activity callback: the agent started working (the person sent a prompt, or a tool ran)
+     * or is waiting for the person (it finished a turn or asked permission). Applies only while
+     * this launch owns the action's session and its window hasn't closed.
+     */
+    public Map<String, Object> activity(Session session, WebUser webUser, int launchId, String state, Date now) {
+        ActionLaunch launch = requireRedeemed(session, webUser, launchId);
+        if (!ActionSessionService.ACTIVITY_WORKING.equals(state) && !ActionSessionService.ACTIVITY_WAITING.equals(state)) {
+            throw SessionException.bad("\"state\" must be WORKING or WAITING.");
+        }
+        boolean applied = launch.getBoundSessionId() != null && launch.getEndedDate() == null
+                && sessionService.setActivity(session, launch.getActionNextId(), launchId, state, now);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("launchId", Integer.valueOf(launchId));
+        result.put("actionNextId", Integer.valueOf(launch.getActionNextId()));
+        result.put("applied", Boolean.valueOf(applied));
         return result;
     }
 

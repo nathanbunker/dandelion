@@ -27,6 +27,11 @@ public class ActionSessionService {
     public static final String STATE_BAILED = "BAILED";
     public static final String STATE_PARKED = "PARKED";
 
+    /** Activity (what a live session is doing), reported by the PC hooks. */
+    public static final String ACTIVITY_WORKING = "WORKING";
+    public static final String ACTIVITY_WAITING = "WAITING";
+    public static final String ACTIVITY_ENDED = "ENDED";
+
     public static final String SOURCE_LAUNCH = "LAUNCH";
     public static final String SOURCE_RUNNER = "RUNNER";
     public static final String SOURCE_HANDOFF = "HANDOFF";
@@ -105,6 +110,9 @@ public class ActionSessionService {
         }
         if (isNew || !sessionId.equals(current.getSessionId())) {
             link.setSessionState(STATE_ACTIVE);
+            // A different session: nothing it has reported yet.
+            link.setActivityState(null);
+            link.setActivityDate(null);
         } else if (link.getSessionState() == null) {
             link.setSessionState(STATE_ACTIVE);
         }
@@ -131,6 +139,38 @@ public class ActionSessionService {
         }
         session.update(current);
         return true;
+    }
+
+    /**
+     * Records what the session is doing (WORKING, WAITING or ENDED) when {@code launchId} still owns
+     * the link. ENDED is final for a launch: a late WORKING or WAITING after it changes nothing (a
+     * resume is a new launch, which reports WORKING when it starts). Returns whether it applied.
+     */
+    public boolean setActivity(Session session, int actionNextId, int launchId, String activity, Date now) {
+        if (!ACTIVITY_WORKING.equals(activity) && !ACTIVITY_WAITING.equals(activity)
+                && !ACTIVITY_ENDED.equals(activity)) {
+            throw new IllegalArgumentException("Unknown activity " + activity);
+        }
+        ActionSession current = findForUpdate(session, actionNextId);
+        if (current == null || current.getLaunchId() == null || current.getLaunchId().intValue() != launchId) {
+            return false;
+        }
+        if (ACTIVITY_ENDED.equals(current.getActivityState()) && !ACTIVITY_ENDED.equals(activity)) {
+            return false;
+        }
+        if (activity.equals(current.getActivityState())) {
+            return true;
+        }
+        current.setActivityState(activity);
+        current.setActivityDate(now);
+        session.update(current);
+        return true;
+    }
+
+    /** Whether the session's window is open, by its last report: WORKING or WAITING. */
+    public static boolean isLive(ActionSession link) {
+        return link != null && (ACTIVITY_WORKING.equals(link.getActivityState())
+                || ACTIVITY_WAITING.equals(link.getActivityState()));
     }
 
     /** Whole days between the saved date and today, both in the user's time zone. */
@@ -160,6 +200,8 @@ public class ActionSessionService {
         map.put("ageDays", Long.valueOf(age));
         map.put("resumable", Boolean.valueOf(isResumable(age)));
         map.put("state", link.getSessionState());
+        map.put("activity", link.getActivityState());
+        map.put("activityAt", org.dandeliondaily.mcp.service.McpActionContextSupport.toIso(link.getActivityDate()));
         map.put("source", link.getSource());
         return map;
     }
