@@ -1280,6 +1280,48 @@ public class ActionSessionsPersistenceTest {
     }
 
     @Test
+    public void dayLoadSplitsCountedMinutesByModeAndLeavesMightAndPersonalOut() throws Exception {
+        int focus = action(PROJECT_ID, "write the summary", today(), null, null);
+        int agent = action(PROJECT_ID, "check the loader session", today(), null, null);
+        int meeting = action(PROJECT_ID, "standup", today(), null, null);
+        int might = action(PROJECT_ID, "maybe tidy", today(), null, null);
+        int personal = action(PROJECT_ID, "walk", today(), null, null);
+        int overdue = action(PROJECT_ID, "late reply", today().minusDays(2), null, null);
+        exec("update action_next set billable = 'Y' where action_next_id in (" + focus + "," + agent + "," + meeting
+                + "," + might + "," + overdue + ")",
+                "update action_next set next_time_estimate = 60, next_time_actual = 20 where action_next_id = " + focus,
+                "update action_next set attention_mode = 'CONCURRENT', next_time_estimate = 10 where action_next_id = " + agent,
+                "update action_next set next_action_type = 'WILL_MEET', next_time_estimate = 30 where action_next_id = " + meeting,
+                "update action_next set next_action_type = 'MIGHT', next_time_estimate = 45 where action_next_id = " + might,
+                "update action_next set next_action_type = 'COMMITTED_TO', next_time_estimate = 0 where action_next_id = " + overdue);
+        Map<String, Object> read = request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return new org.dandeliondaily.mcp.service.McpPlanningContextService().getPlanningContext(session,
+                        WORKSPACE_ID, today(), today().plusDays(1), new ArrayList<String>(),
+                        new ArrayList<Integer>(), webUser);
+            }
+        });
+        Map<?, ?> day = (Map<?, ?>) ((List<?>) read.get("dayLoad")).get(0);
+        assertEquals(today().toString(), day.get("date"));
+        assertEquals(Integer.valueOf(40), day.get("focusMinutes"));
+        assertEquals(Integer.valueOf(10), day.get("concurrentMinutes"));
+        assertEquals(Integer.valueOf(30), day.get("meetingMinutes"));
+        assertEquals(Integer.valueOf(80), day.get("plannedMinutes"));
+        assertEquals(Integer.valueOf(45), day.get("mightMinutes"));
+        assertEquals(Integer.valueOf(1), day.get("unestimatedCount"));
+        assertEquals(Integer.valueOf(((Integer) day.get("availableMinutes")).intValue() - 80), day.get("openMinutes"));
+        assertEquals(2, ((List<?>) read.get("dayLoad")).size());
+        Map<String, Object> filtered = request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return new org.dandeliondaily.mcp.service.McpPlanningContextService().getPlanningContext(session,
+                        WORKSPACE_ID, today(), today(), java.util.Arrays.asList("WILL_MEET"),
+                        new ArrayList<Integer>(), webUser);
+            }
+        });
+        assertFalse(filtered.containsKey("dayLoad"));
+    }
+
+    @Test
     public void editAfterPreviewRefusesNamingTheRowAndNoSuccessorNeedsAChoice() throws Exception {
         int closed = action(PROJECT_ID, "draft plan", today(), null, null);
         int other = action(PROJECT_ID, "other", today(), null, null);

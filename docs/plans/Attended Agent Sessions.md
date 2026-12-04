@@ -112,6 +112,12 @@ focus work.
    keep the mode and estimate attention minutes.
 4. **Day load:** make sure concurrent attention estimates are counted in the planning reads
    (`MCP-Feedback.md`, I-3).
+   *Built 2026-12-04 (5.26.1, no migration):* the day strip and Plan Ahead already counted
+   concurrent estimates like any other. `get_planning_context` (unfiltered) now returns `dayLoad`
+   per day: availableMinutes, plannedMinutes split into meetingMinutes, focusMinutes and
+   concurrentMinutes, openMinutes, mightMinutes and otherMinutes (not counted), unestimatedCount.
+   It counts by the same rule as Plan Ahead's gauge (`TimeAdder.loadKind`, now shared).
+   Production got 5.26.0 the same day (v5.19 and v5.20 applied) and the PC hooks were installed.
 
 ### Related idea, after this (not in scope)
 

@@ -720,7 +720,8 @@ items with a short "unblocks" summary in `get_project_context` and in I-1 health
 
 ### I-3: Day load summary tool
 
-**Status:** Addressed (2026-10-01)
+**Status:** Built 2026-12-04 (5.26.1) as `dayLoad` in unfiltered `get_planning_context` reads,
+split by attention mode (it had been marked addressed on 2026-10-01 without a tool)
 **Raised:** 2026-09-30
 
 Most planning questions are "am I overbooked?" A tool returning, per day: available

@@ -40,6 +40,13 @@ public class GetPlanningContextTool implements McpTool {
                 + "An action that continues an earlier one (its thread) also has followsActionNextId and history: up to 3 "
                 + "earlier steps, newest first, each with description, status, date, done (what was recorded), "
                 + "outcomeNotes, notes and minutes; historyContinues is true when the thread goes back further. "
+                + "Unfiltered reads also return dayLoad, one entry per day: availableMinutes, plannedMinutes "
+                + "(remaining estimates of open work actions that count toward the day: Committed, Will and meetings; "
+                + "overdue ones on today; personal actions and time already logged are not included) split into "
+                + "meetingMinutes, focusMinutes and concurrentMinutes (attentionMode CONCURRENT: the person's check-in "
+                + "time on work that runs alongside, such as agent sessions, which can overlap meetings), openMinutes "
+                + "(available minus planned, negative when overbooked), mightMinutes and otherMinutes (shown, not "
+                + "counted), unestimatedCount, and complete (false when the 200-action cap cut the read short). "
                 + "Read-only.";
     }
 

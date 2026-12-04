@@ -12,6 +12,7 @@ import org.dandeliondaily.dashboard.service.DashboardActionOrdering;
 import org.hibernate.Query;
 import org.hibernate.Session;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpToolException;
+import org.openimmunizationsoftware.pt.manager.TimeAdder;
 import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
 import org.openimmunizationsoftware.pt.model.WebUser;
@@ -63,7 +64,84 @@ public class McpPlanningContextService {
         result.put("scheduledActions", toActionList(session, scheduled, webUser));
         result.put("overdueActions", toActionList(session, overdue, webUser));
         result.put("dayOrder", toDayOrder(scheduledByDay, webUser));
+        // The load only means something over everything scheduled, so a filtered read has none.
+        if (actionTypes.isEmpty() && projectIds.isEmpty()) {
+            boolean complete = scheduled.size() < MAX_ACTIONS && overdue.size() < MAX_ACTIONS;
+            result.put("dayLoad", toDayLoad(session, webUser, startDate, endDate, scheduledByDay, overdue, complete));
+        }
         return result;
+    }
+
+    /**
+     * Per day: the minutes available (day availability) and the remaining estimates of the open
+     * work actions, by the same rule as Plan Ahead's day gauge (TimeAdder.loadKind): Committed,
+     * Will and meetings count toward plannedMinutes; MIGHT and other verbs are reported but don't
+     * count; personal (non-billable) actions are left out. Counted non-meeting minutes are split by
+     * attention mode: focusMinutes need the person's full attention, concurrentMinutes are their
+     * check-in time on work that runs alongside (agent sessions), which can overlap meetings.
+     * Overdue actions count on today. Time already logged today is not included.
+     */
+    private List<Map<String, Object>> toDayLoad(Session session, WebUser webUser, LocalDate startDate,
+            LocalDate endDate, Map<LocalDate, List<ActionNext>> scheduledByDay, List<ActionNext> overdue,
+            boolean complete) {
+        LocalDate today = webUser.getLocalDateToday();
+        List<Map<String, Object>> availability = new McpDayAvailabilityService().getAvailability(session,
+                webUser.getWebUserId(), startDate, endDate);
+        List<Map<String, Object>> days = new ArrayList<Map<String, Object>>();
+        for (Map<String, Object> available : availability) {
+            LocalDate day = LocalDate.parse((String) available.get("date"));
+            List<ActionNext> actions = new ArrayList<ActionNext>();
+            if (scheduledByDay.get(day) != null) {
+                actions.addAll(scheduledByDay.get(day));
+            }
+            if (day.equals(today)) {
+                actions.addAll(overdue);
+            }
+            int meeting = 0, focus = 0, concurrent = 0, might = 0, other = 0, unestimated = 0;
+            java.util.Set<Integer> seen = new java.util.HashSet<Integer>();
+            for (ActionNext action : actions) {
+                if (!seen.add(Integer.valueOf(action.getActionNextId())) || !action.isBillable()) {
+                    continue;
+                }
+                TimeAdder.LoadKind kind = TimeAdder.loadKind(action);
+                int minutes = TimeAdder.calculateRemainingEstimate(action.getNextTimeEstimate(),
+                        action.getNextTimeActual());
+                boolean counted = kind == TimeAdder.LoadKind.COMMITTED || kind == TimeAdder.LoadKind.WILL
+                        || kind == TimeAdder.LoadKind.MEETING;
+                if (counted && (action.getNextTimeEstimate() == null || action.getNextTimeEstimate() == 0)) {
+                    unestimated++;
+                }
+                if (kind == TimeAdder.LoadKind.MEETING) {
+                    meeting += minutes;
+                } else if (counted && action.isConcurrent()) {
+                    concurrent += minutes;
+                } else if (counted) {
+                    focus += minutes;
+                } else if (kind == TimeAdder.LoadKind.MIGHT) {
+                    might += minutes;
+                } else {
+                    other += minutes;
+                }
+            }
+            int planned = meeting + focus + concurrent;
+            Integer availableMinutes = (Integer) available.get("billMinutes");
+            Map<String, Object> load = new LinkedHashMap<String, Object>();
+            load.put("date", day.toString());
+            load.put("workStatus", available.get("workStatus"));
+            load.put("availableMinutes", availableMinutes);
+            load.put("plannedMinutes", Integer.valueOf(planned));
+            load.put("meetingMinutes", Integer.valueOf(meeting));
+            load.put("focusMinutes", Integer.valueOf(focus));
+            load.put("concurrentMinutes", Integer.valueOf(concurrent));
+            load.put("openMinutes", availableMinutes == null ? null
+                    : Integer.valueOf(availableMinutes.intValue() - planned));
+            load.put("mightMinutes", Integer.valueOf(might));
+            load.put("otherMinutes", Integer.valueOf(other));
+            load.put("unestimatedCount", Integer.valueOf(unestimated));
+            load.put("complete", Boolean.valueOf(complete));
+            days.add(load);
+        }
+        return days;
     }
 
     /**

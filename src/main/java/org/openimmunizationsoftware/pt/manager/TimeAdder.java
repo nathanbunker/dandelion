@@ -67,7 +67,34 @@ public class TimeAdder {
         return otherEst;
     }
 
-    static int calculateRemainingEstimate(Integer nextTimeEstimate, Integer nextTimeActual) {
+    /** Which load group an action's estimate falls in (Plan Ahead, the day gauge, MCP dayLoad). */
+    public enum LoadKind { COMMITTED, WILL, MEETING, MIGHT, OTHER }
+
+    /**
+     * The load group for an action by its verb. COMMITTED, WILL and MEETING count toward the day's
+     * planned minutes; MIGHT and OTHER don't. Callers skip non-billable (personal) actions.
+     */
+    public static LoadKind loadKind(ActionNext pa) {
+        String type = pa.getNextActionType();
+        if (ProjectNextActionType.COMMITTED_TO.equals(type) || ProjectNextActionType.OVERDUE_TO.equals(type)) {
+            return LoadKind.COMMITTED;
+        }
+        if (ProjectNextActionType.WILL.equals(type) || ProjectNextActionType.WILL_CONTACT.equals(type)
+                || ProjectNextActionType.WILL_DOCUMENT.equals(type)
+                || ProjectNextActionType.WILL_FOLLOW_UP.equals(type)
+                || ProjectNextActionType.WILL_REVIEW.equals(type)) {
+            return LoadKind.WILL;
+        }
+        if (ProjectNextActionType.WILL_MEET.equals(type)) {
+            return LoadKind.MEETING;
+        }
+        if (ProjectNextActionType.MIGHT.equals(type)) {
+            return LoadKind.MIGHT;
+        }
+        return LoadKind.OTHER;
+    }
+
+    public static int calculateRemainingEstimate(Integer nextTimeEstimate, Integer nextTimeActual) {
         if (nextTimeEstimate == null) {
             return 0;
         }
@@ -112,21 +139,21 @@ public class TimeAdder {
             }
             if (pa.getNextTimeEstimate() != null) {
                 int nextTimeEstimate = calculateRemainingEstimate(pa.getNextTimeEstimate(), pa.getNextTimeActual());
-                if (ProjectNextActionType.COMMITTED_TO.equals(pa.getNextActionType())
-                        || ProjectNextActionType.OVERDUE_TO.equals(pa.getNextActionType())) {
-                    committedEst += nextTimeEstimate;
-                } else if (ProjectNextActionType.WILL.equals(pa.getNextActionType())
-                        || ProjectNextActionType.WILL_CONTACT.equals(pa.getNextActionType())
-                        || ProjectNextActionType.WILL_DOCUMENT.equals(pa.getNextActionType())
-                        || ProjectNextActionType.WILL_FOLLOW_UP.equals(pa.getNextActionType())
-                        || ProjectNextActionType.WILL_REVIEW.equals(pa.getNextActionType())) {
-                    willEst += nextTimeEstimate;
-                } else if (ProjectNextActionType.WILL_MEET.equals(pa.getNextActionType())) {
-                    willMeetEst += nextTimeEstimate;
-                } else if (ProjectNextActionType.MIGHT.equals(pa.getNextActionType())) {
-                    mightEst += nextTimeEstimate;
-                } else {
-                    otherEst += nextTimeEstimate;
+                switch (loadKind(pa)) {
+                    case COMMITTED:
+                        committedEst += nextTimeEstimate;
+                        break;
+                    case WILL:
+                        willEst += nextTimeEstimate;
+                        break;
+                    case MEETING:
+                        willMeetEst += nextTimeEstimate;
+                        break;
+                    case MIGHT:
+                        mightEst += nextTimeEstimate;
+                        break;
+                    default:
+                        otherEst += nextTimeEstimate;
                 }
             }
         }
