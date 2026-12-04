@@ -1222,7 +1222,10 @@ public class FocusedActionPageRenderer {
                                 + " aria-expanded=\"false\" title=\"More: Blocked, Delete\" onclick=\"faWrapMenu()\">&hellip;</button>");
                 out.println("                <span id=\"faWrapMenuList\" class=\"fa-wrap-menu-list\" hidden>");
                 out.println("                  <button type=\"button\" onclick=\"faWrapSubmit('BLOCKED')\">Blocked: wait on the next step</button>");
-                out.println("                  <button type=\"button\" id=\"faWrapDelete\" class=\"fa-wrap-danger\" onclick=\"faWrapDelete()\">Delete this action</button>");
+                // An inline handler looks names up on the form first, where every control is a
+                // property by its id: a handler named like an id in this form calls the element, not
+                // the function. Keep handler names and ids apart.
+                out.println("                  <button type=\"button\" id=\"faWrapDelete\" class=\"fa-wrap-danger\" onclick=\"faWrapAskDelete()\">Delete this action</button>");
                 out.println("                </span>");
                 out.println("              </span>");
                 out.println("              <span id=\"faWrapStatus\" class=\"fa-wrap-status\" role=\"status\"></span>");
@@ -1256,7 +1259,7 @@ public class FocusedActionPageRenderer {
                 out.println("    if (!show) { faWrapDisarmDelete(); }");
                 out.println("  }");
                 out.println("  function faWrapDisarmDelete() { clearTimeout(faWrap.deleteArmed); faWrap.deleteArmed = null; var d = faWrapEl('faWrapDelete'); if (d) { d.textContent = 'Delete this action'; } }");
-                out.println("  function faWrapDelete() {");
+                out.println("  function faWrapAskDelete() {");
                 out.println("    if (faWrap.deleteArmed) { faWrapSubmit('DELETE'); return; }");
                 out.println("    faWrapEl('faWrapDelete').textContent = 'Click again to delete';");
                 out.println("    faWrap.deleteArmed = setTimeout(faWrapDisarmDelete, 4000);");
