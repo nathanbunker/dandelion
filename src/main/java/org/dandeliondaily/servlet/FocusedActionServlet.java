@@ -148,7 +148,6 @@ public class FocusedActionServlet extends ClientServlet {
                 return;
             }
 
-            FocusedActionPageRenderer.Layout layout = resolveLayout(appReq);
             selectActionFromRequest(appReq);
             FocusQueueFilter queueFilter = FocusQueueFilter.load(appReq.getWebUser(), appReq.getDataSession());
             boolean pickedByQueue = appReq.getCompletingAction() == null
@@ -214,7 +213,7 @@ public class FocusedActionServlet extends ClientServlet {
 
             appReq.setTitle("Focused Action");
             printFocusedHead(appReq);
-            focusedActionPageRenderer.render(appReq, layout, currentAction, notes, meetingsData, switchSlots,
+            focusedActionPageRenderer.render(appReq, currentAction, notes, meetingsData, switchSlots,
                     spentMinutes,
                     estimateMinutes, runningClock, nowMinute, spentMinutesThisWeek, todayBillableMinutes,
                     todayTargetMinutes, weekTargetMinutes,
@@ -924,25 +923,6 @@ public class FocusedActionServlet extends ClientServlet {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("chime", chime);
         sendJsonResponse(appReq, true, "Saved", data);
-    }
-
-    /**
-     * The page version to show. A layout parameter (a, b or c, from the switcher) is saved as the
-     * user's choice; otherwise the saved choice is used, defaulting to the classic page.
-     */
-    private FocusedActionPageRenderer.Layout resolveLayout(AppReq appReq) {
-        FocusedActionPageRenderer.Layout requested = FocusedActionPageRenderer.Layout
-                .fromKey(appReq.getRequest().getParameter("layout"));
-        if (requested != null) {
-            TrackerKeysManager.saveKeyValue(TrackerKeysManager.KEY_FOCUS_LAYOUT, appReq.getWebUser(),
-                    requested.getKey(), appReq.getDataSession());
-            return requested;
-        }
-        FocusedActionPageRenderer.Layout saved = FocusedActionPageRenderer.Layout.fromKey(
-                TrackerKeysManager.getUserKeyValueNoFallback(TrackerKeysManager.KEY_FOCUS_LAYOUT,
-                        FocusedActionPageRenderer.Layout.CLASSIC.getKey(), appReq.getWebUser(),
-                        appReq.getDataSession()));
-        return saved == null ? FocusedActionPageRenderer.Layout.CLASSIC : saved;
     }
 
     private String loadMeetingChime(AppReq appReq) {

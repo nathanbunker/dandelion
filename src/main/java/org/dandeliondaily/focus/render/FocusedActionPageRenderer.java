@@ -27,55 +27,6 @@ public class FocusedActionPageRenderer {
         private final ProjectDisplayLabelService projectDisplayLabelService = new ProjectDisplayLabelService();
 
         /**
-         * The versions of this page a user can switch between. Every version uses the same data,
-         * services and scripts; they differ only in how parts are laid out.
-         */
-        public enum Layout {
-                /** A: the original page, meetings on the clock and in a context panel. */
-                CLASSIC("a", "Classic"),
-                /**
-                 * B: meetings move onto the day bar as blocks relative to now, This project becomes a
-                 * button on the action, and Up next is a strip of tasks sized by estimate.
-                 */
-                TIMELINE("b", "Timeline"),
-                /**
-                 * C: the Timeline layout with a different wrap-up: Save progress (stays on the action)
-                 * and Done (moves on) are buttons that act at once, with optional details kept as the
-                 * outcome note and Blocked/Delete in a menu.
-                 */
-                WRAPUP("c", "Wrap-up");
-
-                private final String key;
-                private final String label;
-
-                Layout(String key, String label) {
-                        this.key = key;
-                        this.label = label;
-                }
-
-                public String getKey() {
-                        return key;
-                }
-
-                public String getLabel() {
-                        return label;
-                }
-
-                /** The layout for a key (a, b or c, any case), or null for anything else. */
-                public static Layout fromKey(String key) {
-                        if (key == null) {
-                                return null;
-                        }
-                        for (Layout layout : values()) {
-                                if (layout.key.equalsIgnoreCase(key.trim())) {
-                                        return layout;
-                                }
-                        }
-                        return null;
-                }
-        }
-
-        /**
          * Today's queue (buildOrderedCycleList) for the Up next row and drawer. nextItem is the
          * queue item after the current action, or the first item when the current action is not in
          * the queue; nextPosition is its 1-based place in the queue.
@@ -333,7 +284,7 @@ public class FocusedActionPageRenderer {
                 }
         }
 
-        public void render(AppReq appReq, Layout layout, ActionNext action, String notes,
+        public void render(AppReq appReq, ActionNext action, String notes,
                         MeetingsData meetings,
                         List<SwitchSlot> switchSlots,
                         int spentMinutes, int estimateMinutes, boolean runningClock, int nowMinute,
@@ -344,7 +295,7 @@ public class FocusedActionPageRenderer {
                         String quickCaptureSentenceValue, List<String> quickCaptureProjectNames,
                         boolean quickCaptureFocusRequested, int editorOpenActionNextId,
                         ActionThreadService.Thread history) {
-                render(appReq, layout, action, notes, meetings, switchSlots, spentMinutes, estimateMinutes, runningClock,
+                render(appReq, action, notes, meetings, switchSlots, spentMinutes, estimateMinutes, runningClock,
                                 nowMinute, spentMinutesThisWeek, todayBillableMinutes, todayTargetMinutes,
                                 weekTargetMinutes, dayRemainingMinutes, dayUnestimatedCount, upNext, projectData,
                                 quickCaptureSentenceValue, quickCaptureProjectNames, quickCaptureFocusRequested,
@@ -352,7 +303,7 @@ public class FocusedActionPageRenderer {
         }
 
         /** As above, plus the working-session controls (FocusLauncherRenderer) for the action. */
-        public void render(AppReq appReq, Layout layout, ActionNext action, String notes,
+        public void render(AppReq appReq, ActionNext action, String notes,
                         MeetingsData meetings,
                         List<SwitchSlot> switchSlots,
                         int spentMinutes, int estimateMinutes, boolean runningClock, int nowMinute,
@@ -364,16 +315,13 @@ public class FocusedActionPageRenderer {
                         boolean quickCaptureFocusRequested, int editorOpenActionNextId,
                         ActionThreadService.Thread history, FocusLauncherRenderer.LauncherData launcher) {
                 PrintWriter out = appReq.getOut();
-                // C builds on B's layout and changes only how an action is wrapped up.
-                boolean timeline = layout != Layout.CLASSIC;
-                boolean wrapUp = layout == Layout.WRAPUP;
                 printStyles(out);
                 String closeTarget = action == null
                                 ? "DandelionDashboardServlet"
                                 : "DandelionDashboardServlet?action=SelectAction&completingActionNextId="
                                                 + action.getActionNextId();
 
-                out.println("<div class=\"fa-page fa-layout-" + layout.getKey() + (timeline ? " fa-timeline" : "") + "\">");
+                out.println("<div class=\"fa-page fa-timeline\">");
                 out.println("  <div class=\"fa-topbar\">");
                 renderSwitchBar(out, switchSlots, runningClock);
                 searchRenderer.renderButton(out);
@@ -387,7 +335,6 @@ public class FocusedActionPageRenderer {
                 out.println(
                                 "  <button class=\"fa-close\" title=\"Back to Dandelion Dashboard\" onclick=\"window.location.href='"
                                                 + closeTarget + "';\">&times;</button>");
-                renderLayoutSwitcher(out, layout, action);
                 out.println("  <div class=\"fa-shell\">");
                 out.println("    <section class=\"fa-left\">");
                 out.println("      <div class=\"fa-left-scroll\">");
@@ -440,14 +387,12 @@ public class FocusedActionPageRenderer {
                                 "            <button type=\"button\" class=\"fa-small-btn\" onclick=\"faOpenRescheduleModal(event)\">Reschedule</button>");
                 out.println(
                                 "            <button type=\"button\" class=\"fa-small-btn\" onclick=\"faOpenEditor(event)\">Edit Action</button>");
-                if (timeline) {
-                        out.println("            <button type=\"button\" class=\"fa-small-btn\" data-drawer=\"fa-project-drawer\""
-                                        + " title=\"" + escapeHtml(projectData.getOpenCount() == 0 ? "No open actions"
-                                                        : projectData.getSummary())
-                                        + "\" onclick=\"faPickerOpen('fa-project-drawer')\">This project"
-                                        + (projectData.getOpenCount() == 0 ? "" : " (" + projectData.getOpenCount() + ")")
-                                        + "</button>");
-                }
+                out.println("            <button type=\"button\" class=\"fa-small-btn\" data-drawer=\"fa-project-drawer\""
+                                + " title=\"" + escapeHtml(projectData.getOpenCount() == 0 ? "No open actions"
+                                                : projectData.getSummary())
+                                + "\" onclick=\"faPickerOpen('fa-project-drawer')\">This project"
+                                + (projectData.getOpenCount() == 0 ? "" : " (" + projectData.getOpenCount() + ")")
+                                + "</button>");
                 launcherRenderer.renderButtons(out, launcher);
                 out.println("          </div>");
                 launcherRenderer.renderAgentState(out, launcher);
@@ -457,54 +402,12 @@ public class FocusedActionPageRenderer {
                 actionRescheduleRenderer.render(out, appReq);
                 actionEditorRenderer.render(out, appReq, editorOpenActionNextId, "FocusedActionServlet");
 
-                if (wrapUp) {
-                        renderWrapUpForm(out, action, upNext);
-                } else {
-                out.println("        <div class=\"fa-card\">");
-                out.println("          <form method=\"POST\" action=\"FocusedActionServlet\" class=\"fa-work-form\">");
-                out.println("            <div class=\"fa-work-progress-label\">What action was taken:</div>");
-                out.println("            <input type=\"text\" class=\"fa-work-progress-input\" name=\"nextSummary\" value=\"\" autofocus />");
-                out.println("            <div class=\"fa-status-row fa-work-status-toggle\">");
-                out.println(
-                                "              <input type=\"radio\" id=\"faWorkStatusInProgress\" name=\"workStatus\" value=\"IN_PROGRESS\" checked/><label for=\"faWorkStatusInProgress\">In Progress</label>");
-                out.println(
-                                "              <input type=\"radio\" id=\"faWorkStatusComplete\" name=\"workStatus\" value=\"COMPLETE\"/><label for=\"faWorkStatusComplete\">Complete</label>");
-                out.println("              <input type=\"radio\" id=\"faWorkStatusDelete\" name=\"workStatus\" value=\"DELETE\"/><label for=\"faWorkStatusDelete\">Delete</label>");
-                out.println(
-                                "              <input type=\"radio\" id=\"faWorkStatusBlocked\" name=\"workStatus\" value=\"BLOCKED\"/><label for=\"faWorkStatusBlocked\">Blocked</label>");
-                out.println("            </div>");
-                out.println("            <div class=\"fa-next-row\">");
-                out.println("              <span>Next</span>");
-                out.println("              <span class=\"fa-capture-input-container\" style=\"flex:1;\">");
-                out.println("                <input type=\"text\" id=\"workFollowUpInput\" name=\"workFollowUp\" style=\"width:100%;\" autocomplete=\"off\" />");
-                out.println("                <div id=\"workFollowUpSuggestions\" class=\"fa-capture-suggestions\"></div>");
-                out.println("              </span>");
-                out.println(
-                                "              <button type=\"submit\" name=\"action\" value=\"WorkNext\" class=\"fa-primary-btn\">Next</button>");
-                out.println("            </div>");
-                out.println(
-                                "            <input type=\"hidden\" name=\"completingActionNextId\" value=\""
-                                                + action.getActionNextId()
-                                                + "\" />");
-                out.println("          </form>");
-                out.println("        </div>");
-                }
-
-                if (timeline) {
-                        renderTimelineContextStrip(out, appReq.getWebUser(), notes, history, upNext);
-                } else {
-                        renderContextStrip(out, appReq.getWebUser(), notes, history, meetings, upNext, projectData);
-                }
-
+                renderWrapUpForm(out, action, upNext);
+                renderTimelineContextStrip(out, appReq.getWebUser(), notes, history, upNext);
 
                 out.println("      </div>");
                 renderNotesDrawer(out, notes, action.getActionNextId());
                 renderHistoryDrawer(out, appReq.getWebUser(), history);
-                if (!timeline) {
-                        pickerRenderer.render(out, "fa-meetings-drawer", "Meetings today",
-                                Collections.singletonList(new FocusActionPickerRenderer.Group("Today", meetings.getRows())),
-                                "No meetings today.", meetingChimeFooter(meetings.getChime()));
-                }
                 pickerRenderer.render(out, "fa-upnext-drawer", "Up next", upNext.getGroups(),
                                 upNext.getHiddenCount() > 0 ? "Nothing left in today's list that the filter shows."
                                                 : "Nothing left in today's list.",
@@ -526,9 +429,6 @@ public class FocusedActionPageRenderer {
                 out.println(
                                 "        <svg id=\"fa-clock\" class=\"fa-clock\" viewBox=\"0 0 760 760\" role=\"img\" aria-label=\"One-hour focus clock\"></svg>");
                 out.println("        <div id=\"fa-dandelion-btn\" class=\"fa-dandelion-btn\"><img src=\"dandelion-button.png\" alt=\"Dandelion\" /></div>");
-                if (!timeline) {
-                        out.println("        <div id=\"fa-meeting-card\" class=\"fa-meeting-card\" role=\"status\" hidden></div>");
-                }
                 out.println("        <div class=\"fa-controls\">");
                 out.println(
                                 "          <button id=\"fa-toggle-timer\" type=\"button\" class=\"fa-primary-btn fa-timer-btn\" onclick=\"faToggleTimer()\">"
@@ -546,12 +446,10 @@ public class FocusedActionPageRenderer {
                 out.println("        <div class=\"fa-time-bar\"><div id=\"fa-week-bar\" class=\"fa-time-bar-fill\"></div></div>");
                 out.println("        </div>");
                 out.println("      </div>");
-                renderDayBar(out, timeline);
+                renderDayBar(out);
                 out.println("    </section>");
                 out.println("  </div>");
-                if (timeline) {
-                        renderDayStrip(out, upNext);
-                }
+                renderDayStrip(out, upNext);
                 out.println("</div>");
 
                 out.println("<script>");
@@ -568,8 +466,7 @@ public class FocusedActionPageRenderer {
                 out.println("    runningClock: " + (runningClock ? "true" : "false") + ",");
                 out.println("    nowMinute: " + Math.max(0, Math.min(59, nowMinute)) + ",");
                 out.println("    serverNowEpochMs: " + meetings.getServerNowEpochMs() + ",");
-                out.println("    meetingChime: \"" + escapeJs(meetings.getChime()) + "\",");
-                out.println("    layout: \"" + layout.getKey() + "\"");
+                out.println("    meetingChime: \"" + escapeJs(meetings.getChime()) + "\"");
                 out.println("  };");
                 printMeetingState(out, meetings);
                 out.println("  faState.clockSyncedAt = Date.now();");
@@ -731,9 +628,6 @@ public class FocusedActionPageRenderer {
                 out.println(
                                 "    faAddSector(svg, cx, cy, radius - 6, nowMinute - overrun, Math.min(60, overrun), palette.overrun);");
                 out.println("    faDrawFace(svg, cx, cy, radius, palette);");
-                if (!timeline) {
-                        out.println("    faDrawMeetingArcs(svg, cx, cy, radius, nowMinute);");
-                }
                 out.println("    faDrawMinuteHand(svg, cx, cy, radius, nowMinute, palette);");
                 out.println("  }");
                 printMeetingScript(out);
@@ -1045,7 +939,6 @@ public class FocusedActionPageRenderer {
                 out.println("        faState.runningClock = !!data.runningClock;");
                 out.println("        if (data.serverNowEpochMs) { faState.serverNowEpochMs = data.serverNowEpochMs; faState.clockSyncedAt = Date.now(); }");
                 out.println("        if (data.meetingArcs) { faState.meetingArcs = data.meetingArcs; }");
-                out.println("        faUpdateMeetingViews();");
                 out.println("        faFitPanels();");
                 out.println("        faUpdateMeetingCard();");
                 out.println("        var toggle = document.getElementById('fa-toggle-timer');");
@@ -1089,10 +982,8 @@ public class FocusedActionPageRenderer {
                 out.println("    if (weekBar) { weekBar.style.width = weekPct.toFixed(1) + '%'; }");
                 out.println("    faUpdateDayBar();");
                 out.println("  }");
-                printDayBarScript(out, timeline);
-                if (timeline) {
-                        printTimelineScript(out);
-                }
+                printDayBarScript(out);
+                printTimelineScript(out);
                 out.println("  function faFormatMinutes(minutes) {");
                 out.println("    var safe = Math.max(0, minutes);");
                 out.println("    var h = Math.floor(safe / 60);");
@@ -1102,7 +993,6 @@ public class FocusedActionPageRenderer {
                 out.println("    return h + 'h ' + m + 'm';");
                 out.println("  }");
                 out.println("  faUpdateStatusAndGauge();");
-                out.println("  faUpdateMeetingViews();");
                 out.println("  faFitPanels();");
                 out.println("  faDrawClock();");
                 out.println("  faInitWorkFollowUpSuggestions();");
@@ -1110,9 +1000,7 @@ public class FocusedActionPageRenderer {
                 out.println("  window.setInterval(function(){ faRefreshClock(); }, 60000);");
                 out.println("  faUpdateMeetingCard();");
                 out.println("  window.setInterval(faUpdateMeetingCard, 1000);");
-                if (timeline) {
-                        out.println("  window.setInterval(faUpdateDayBar, 30000);");
-                }
+                out.println("  window.setInterval(faUpdateDayBar, 30000);");
                 out.println("</script>");
         }
 
@@ -1122,9 +1010,8 @@ public class FocusedActionPageRenderer {
          * list, the line is today's target and anything past it is red. The triangle marks where logged
          * work ends. faUpdateDayBar draws it from faState.
          */
-        private void renderDayBar(PrintWriter out, boolean timeline) {
-                out.println("      <div id=\"fa-daybar\" class=\"fa-daybar\" role=\"" + (timeline ? "group" : "img")
-                                + "\" aria-label=\"Today's work\">");
+        private void renderDayBar(PrintWriter out) {
+                out.println("      <div id=\"fa-daybar\" class=\"fa-daybar\" role=\"group\" aria-label=\"Today's work\">");
                 out.println("        <div class=\"fa-daybar-track\">");
                 out.println("          <div id=\"fa-daybar-ticks\" class=\"fa-daybar-ticks\"></div>");
                 out.println("          <div id=\"fa-daybar-logged\" class=\"fa-daybar-seg fa-daybar-logged\"></div>");
@@ -1135,31 +1022,10 @@ public class FocusedActionPageRenderer {
                 out.println("        </div>");
                 out.println("        <div id=\"fa-daybar-target-label\" class=\"fa-daybar-target-label\"></div>");
                 out.println("        <div id=\"fa-daybar-marker\" class=\"fa-daybar-marker\"><span id=\"fa-daybar-marker-label\"></span></div>");
-                if (timeline) {
-                        // Meeting blocks sit over the track; the starting-meeting card points at the now marker.
-                        out.println("        <div id=\"fa-daybar-meetings\" class=\"fa-daybar-meetings\"></div>");
-                        out.println("        <div id=\"fa-meeting-card\" class=\"fa-meeting-card fa-meeting-card-side\" role=\"status\" hidden></div>");
-                }
+                // Meeting blocks sit over the track; the starting-meeting card points at the now marker.
+                out.println("        <div id=\"fa-daybar-meetings\" class=\"fa-daybar-meetings\"></div>");
+                out.println("        <div id=\"fa-meeting-card\" class=\"fa-meeting-card fa-meeting-card-side\" role=\"status\" hidden></div>");
                 out.println("      </div>");
-        }
-
-        /**
-         * Timeline layout: version switcher links. Each one reloads the page on the same action and
-         * saves the choice for the user.
-         */
-        private void renderLayoutSwitcher(PrintWriter out, Layout current, ActionNext action) {
-                String actionParam = action == null ? "" : "&amp;completingActionNextId=" + action.getActionNextId();
-                out.println("  <nav class=\"fa-layout-switch\" aria-label=\"Page version\">");
-                for (Layout layout : Layout.values()) {
-                        boolean active = layout == current;
-                        out.println("    <a class=\"fa-layout-opt" + (active ? " fa-layout-opt-active" : "")
-                                        + "\" href=\"FocusedActionServlet?layout=" + layout.getKey() + actionParam
-                                        + "\" title=\"" + escapeHtml(layout.getLabel()) + " version"
-                                        + (active ? " (showing)" : "") + "\""
-                                        + (active ? " aria-current=\"page\"" : "") + ">"
-                                        + layout.getKey().toUpperCase() + "</a>");
-                }
-                out.println("  </nav>");
         }
 
         /**
@@ -1469,7 +1335,7 @@ public class FocusedActionPageRenderer {
                 return "Other";
         }
 
-        private void printDayBarScript(PrintWriter out, boolean timeline) {
+        private void printDayBarScript(PrintWriter out) {
                 out.println("  function faUpdateDayBar() {");
                 out.println("    var bar = document.getElementById('fa-daybar'); if (!bar) { return; }");
                 out.println("    var logged = Math.max(0, faState.todayBillableMinutes || 0);");
@@ -1477,12 +1343,8 @@ public class FocusedActionPageRenderer {
                 out.println("    var target = Math.max(0, parseInt(faState.todayTargetMinutes || 0, 10) || 0);");
                 // A day with no target (vacation, weekend) has no red; the bar just shows the pile.
                 out.println("    var hasTarget = target > 1;");
-                if (timeline) {
-                        out.println("    var plan = faDayBarMeetingPlan(logged);");
-                        out.println("    var scale = Math.max(hasTarget ? target : 60, logged + left, logged + plan.extent);");
-                } else {
-                        out.println("    var scale = Math.max(hasTarget ? target : 60, logged + left);");
-                }
+                out.println("    var plan = faDayBarMeetingPlan(logged);");
+                out.println("    var scale = Math.max(hasTarget ? target : 60, logged + left, logged + plan.extent);");
                 out.println("    function pct(m) { return (Math.max(0, m) / scale * 100).toFixed(2) + '%'; }");
                 out.println("    function place(id, from, to) { var el = document.getElementById(id); if (!el) { return; } el.style.top = pct(from); el.style.height = pct(Math.max(0, to - from)); el.style.display = to > from ? '' : 'none'; }");
                 out.println("    var limit = hasTarget ? target : Infinity;");
@@ -1505,15 +1367,11 @@ public class FocusedActionPageRenderer {
                 out.println("    if (hasTarget && logged + left > target) { tip += ' \u00b7 ' + faFormatMinutes(logged + left - target) + ' over'; }");
                 out.println("    var unestimated = Math.max(0, faState.dayUnestimatedCount || 0);");
                 out.println("    if (unestimated > 0) { tip += ' \u00b7 ' + unestimated + (unestimated === 1 ? ' item has' : ' items have') + ' no estimate'; }");
-                if (timeline) {
-                        // The bar holds hoverable meeting blocks, so its summary goes on the track only.
-                        out.println("    var track = bar.querySelector('.fa-daybar-track'); if (track) { track.title = tip; }");
-                        out.println("    bar.setAttribute('aria-label', tip);");
-                        out.println("    faDrawDayBarMeetings(plan, pct);");
-                        out.println("    var sideCard = document.getElementById('fa-meeting-card'); if (sideCard) { sideCard.style.top = pct(logged); }");
-                } else {
-                        out.println("    bar.title = tip; bar.setAttribute('aria-label', tip);");
-                }
+                // The bar holds hoverable meeting blocks, so its summary goes on the track only.
+                out.println("    var track = bar.querySelector('.fa-daybar-track'); if (track) { track.title = tip; }");
+                out.println("    bar.setAttribute('aria-label', tip);");
+                out.println("    faDrawDayBarMeetings(plan, pct);");
+                out.println("    var sideCard = document.getElementById('fa-meeting-card'); if (sideCard) { sideCard.style.top = pct(logged); }");
                 out.println("  }");
         }
 
@@ -1578,111 +1436,6 @@ public class FocusedActionPageRenderer {
                 out.println("    window.location.href = tile.href;");
                 out.println("  });");
                 out.println("</script>");
-        }
-
-        /**
-         * One-line rows below the work form. Each shows a count and a preview, and opens its drawer
-         * over the left column when clicked.
-         */
-        private void renderContextStrip(PrintWriter out, WebUser webUser, String notes,
-                        ActionThreadService.Thread history, MeetingsData meetings, UpNextData upNext,
-                        ProjectData projectData) {
-                boolean hasNotes = n(notes).trim().length() > 0;
-                out.println("        <div class=\"fa-card fa-context-strip\">");
-                out.println("          <section class=\"fa-panel fa-panel-notes\">");
-                out.println("            <button type=\"button\" class=\"fa-strip-row fa-panel-head\" data-drawer=\"fa-notes-drawer\""
-                                + " title=\"Notes (press n)\" onclick=\"faOpenDrawer('fa-notes-drawer', 'fa-notes-text')\">");
-                out.println("              <span class=\"fa-strip-label\">Notes</span>");
-                out.println("              <span class=\"fa-strip-chevron\">&rsaquo;</span>");
-                out.println("            </button>");
-                out.println("            <div id=\"fa-notes-peek\" class=\"fa-panel-body fa-notes-peek" + (hasNotes ? "" : " fa-notes-peek-empty")
-                                + "\" title=\"Open notes (n)\" onclick=\"faOpenDrawer('fa-notes-drawer', 'fa-notes-text')\">"
-                                + (hasNotes ? escapeHtml(n(notes)) : "No notes yet \u00b7 press n") + "</div>");
-                out.println("          </section>");
-                renderHistoryPanel(out, webUser, history);
-                out.println("          <section class=\"fa-panel fa-panel-meetings\">");
-                out.println("            <button type=\"button\" class=\"fa-strip-row fa-panel-head\" data-drawer=\"fa-meetings-drawer\""
-                                + " onclick=\"faPickerOpen('fa-meetings-drawer')\">");
-                out.println("              <span class=\"fa-strip-label\">Meetings <span>"
-                                + (meetings.getRows().isEmpty() ? "" : "(" + meetings.getRows().size() + ")") + "</span></span>");
-                out.println("              <span class=\"fa-strip-chevron\">&rsaquo;</span>");
-                out.println("            </button>");
-                out.println("            <div id=\"fa-meetings-list\" class=\"fa-panel-body fa-panel-list\"></div>");
-                out.println("          </section>");
-                renderUpNextPanel(out, upNext);
-                out.println("          <button type=\"button\" class=\"fa-strip-row\" data-drawer=\"fa-project-drawer\""
-                                + " onclick=\"faPickerOpen('fa-project-drawer')\">");
-                out.println("            <span class=\"fa-strip-label\">This project <span>"
-                                + (projectData.getOpenCount() == 0 ? "" : "(" + projectData.getOpenCount() + ")")
-                                + "</span></span>");
-                out.println("            <span class=\"fa-strip-preview\">"
-                                + (projectData.getOpenCount() == 0 ? "<span class=\"fa-strip-faint\">No open actions</span>"
-                                                : escapeHtml(projectData.getSummary()))
-                                + "</span>");
-                out.println("            <span class=\"fa-strip-chevron\">&rsaquo;</span>");
-                out.println("          </button>");
-                out.println("        </div>");
-        }
-
-        /**
-         * Up next panel: the queue from the next item on, each one a switch link like the drawer's
-         * rows (a running clock moves with it). The page shows as many as fit.
-         */
-        private void renderUpNextPanel(PrintWriter out, UpNextData upNext) {
-                String count;
-                String note = "";
-                String empty = null;
-                if (upNext.getTotal() == 0) {
-                        count = "";
-                        empty = "Nothing left in today's list";
-                } else if (!upNext.isCurrentInQueue()) {
-                        count = "(" + upNext.getTotal() + ")";
-                        note = " <span class=\"fa-strip-note\">current action is not in today's list</span>";
-                } else if (upNext.getNextItem() == null) {
-                        count = "(" + upNext.getTotal() + ")";
-                        empty = "Current action is last in today's list";
-                } else {
-                        count = "(" + upNext.getNextPosition() + " of " + upNext.getTotal() + ")";
-                }
-                out.println("          <section class=\"fa-panel fa-panel-upnext\">");
-                out.println("            <button type=\"button\" class=\"fa-strip-row fa-panel-head\" data-drawer=\"fa-upnext-drawer\""
-                                + " onclick=\"faPickerOpen('fa-upnext-drawer')\">");
-                out.println("              <span class=\"fa-strip-label\">Up next <span>" + count + "</span>" + note + "</span>");
-                out.println("              <span class=\"fa-strip-chevron\">&rsaquo;</span>");
-                out.println("            </button>");
-                out.println("            <div class=\"fa-panel-body fa-panel-list\">");
-                if (empty != null) {
-                        out.println("              <div class=\"fa-panel-empty\">" + escapeHtml(empty) + "</div>");
-                } else {
-                        int position = upNext.getNextPosition();
-                        int index = 0;
-                        for (FocusActionPickerRenderer.Row row : upNext.getUpcoming()) {
-                                StringBuilder meta = new StringBuilder(n(row.getWhenLabel()));
-                                if (row.getEstimateMinutes() != null) {
-                                        if (meta.length() > 0) {
-                                                meta.append(" \u00b7 ");
-                                        }
-                                        meta.append(formatMinutes(row.getEstimateMinutes().intValue()));
-                                }
-                                out.println("              <div class=\"fa-panel-item\" data-fit-priority=\"" + index + "\">");
-                                out.println("                <a class=\"fa-panel-link\" href=\"" + UP_NEXT_SWITCH_URL_PREFIX
-                                                + row.getActionNextId() + "\" title=\"Switch to this action\">"
-                                                + "<span class=\"fa-panel-when fa-panel-pos\">" + (position + index) + "</span>"
-                                                + "<span class=\"fa-panel-icon\" aria-hidden=\"true\">"
-                                                + escapeHtml(n(row.getProjectIcon())) + "</span>"
-                                                + "<span class=\"fa-panel-main\">"
-                                                + (n(row.getProjectName()).length() > 0
-                                                                ? "<span class=\"fa-panel-project\">" + escapeHtml(row.getProjectName())
-                                                                                + "</span> "
-                                                                : "")
-                                                + escapeHtml(row.getDescription()) + "</span>"
-                                                + "<span class=\"fa-panel-meta\">" + escapeHtml(meta.toString()) + "</span></a>");
-                                out.println("              </div>");
-                                index++;
-                        }
-                }
-                out.println("            </div>");
-                out.println("          </section>");
         }
 
         private static final String UP_NEXT_SWITCH_URL_PREFIX = "FocusedActionServlet?action=switchAction&amp;completingActionNextId=";
@@ -1829,27 +1582,6 @@ public class FocusedActionPageRenderer {
                 out.println("          <button type=\"button\" class=\"fa-primary-btn fa-note-submit-btn\" onclick=\"faNotesAppend()\">Add</button>");
                 out.println("        </div>");
                 out.println("      </aside>");
-        }
-
-        /** Meetings drawer foot: the sound played when a meeting starts. */
-        private String meetingChimeFooter(String chime) {
-                String[][] options = { { "off", "Off" }, { "chime", "Soft chime" }, { "bell", "Single bell" },
-                                { "rise", "Rising notes" } };
-                StringBuilder html = new StringBuilder();
-                html.append("        <div class=\"fa-drawer-foot fa-chime-setting\">\n");
-                html.append("          <label for=\"fa-chime-select\">Sound when a meeting starts</label>\n");
-                html.append("          <select id=\"fa-chime-select\" onchange=\"faChimeChange(this)\">");
-                for (String[] option : options) {
-                        html.append("<option value=\"").append(option[0]).append("\"")
-                                        .append(option[0].equals(chime) ? " selected" : "").append(">").append(option[1])
-                                        .append("</option>");
-                }
-                html.append("</select>\n");
-                html.append("          <button type=\"button\" class=\"fa-chime-preview\" title=\"Play the sound\""
-                                + " onclick=\"faChimePreview()\">&#9654;</button>\n");
-                html.append("          <span id=\"fa-chime-status\" class=\"fa-chime-status\" role=\"status\"></span>\n");
-                html.append("        </div>");
-                return html.toString();
         }
 
         /**
@@ -2021,96 +1753,6 @@ public class FocusedActionPageRenderer {
                 out.println("    if (peek) { peek.classList.toggle('fa-notes-peek-more', peek.scrollHeight > peek.clientHeight + 1); }");
                 out.println("  }");
                 out.println("  window.addEventListener('resize', faFitPanels);");
-                out.println("  function faRenderMeetingsPanel(now) {");
-                out.println("    var listEl = document.getElementById('fa-meetings-list'); if (!listEl) { return; }");
-                out.println("    var list = faState.meetings || []; var groups = { ended: [], now: [], upcoming: [], untimed: [] };");
-                out.println("    for (var i = 0; i < list.length; i++) { groups[faMeetingState(list[i].start, list[i].end, now)].push(list[i]); }");
-                out.println("    var ordered = groups.ended.concat(groups.now, groups.upcoming, groups.untimed);");
-                out.println("    listEl.textContent = '';");
-                out.println("    if (!groups.ended.length && !groups.now.length && !groups.upcoming.length) {");
-                out.println("      var empty = document.createElement('div'); empty.className = 'fa-panel-empty';");
-                out.println("      empty.textContent = !list.length ? 'No meetings today' : groups.untimed.length ? 'No more timed meetings today' : 'No more meetings today';");
-                out.println("      listEl.appendChild(empty);");
-                out.println("      if (!groups.untimed.length) { return; }");
-                out.println("      ordered = groups.untimed;");
-                out.println("    }");
-                out.println("    for (var j = 0; j < ordered.length; j++) {");
-                out.println("      var m = ordered[j]; var state = faMeetingState(m.start, m.end, now);");
-                out.println("      var priority = state === 'now' ? 0 : state === 'upcoming' ? (groups.upcoming.indexOf(m) === 0 ? 1 : 10 + groups.upcoming.indexOf(m))");
-                out.println("        : state === 'ended' ? 2 + (groups.ended.length - 1 - groups.ended.indexOf(m)) / 100 : 50 + j;");
-                out.println("      var current = m.id === faState.actionNextId;");
-                out.println("      var item = document.createElement('div'); item.className = 'fa-panel-item fa-mtg-' + state + (current ? ' fa-panel-current' : '');");
-                out.println("      item.setAttribute('data-fit-priority', String(priority));");
-                out.println("      var link = document.createElement('a'); link.className = 'fa-panel-link'; link.href = '#';");
-                out.println("      link.title = current ? 'Current action' : 'Switch to this meeting';");
-                out.println("      (function(id) { link.addEventListener('click', function(e) { e.preventDefault(); if (id !== faState.actionNextId) { faSelectMeeting(id); } }); })(m.id);");
-                out.println("      var when = document.createElement('span'); when.className = 'fa-panel-when';");
-                out.println("      if (state === 'ended') { var tag = document.createElement('span'); tag.className = 'fa-panel-tag fa-panel-tag-closeout'; tag.textContent = 'Close out'; when.appendChild(tag); }");
-                out.println("      else if (state === 'now') { var nowTag = document.createElement('span'); nowTag.className = 'fa-panel-tag fa-panel-tag-now'; nowTag.textContent = 'Now'; when.appendChild(nowTag); }");
-                out.println("      when.appendChild(document.createTextNode(state === 'untimed' ? 'no time' : m.startLabel));");
-                out.println("      link.appendChild(when);");
-                out.println("      var main = document.createElement('span'); main.className = 'fa-panel-main'; main.textContent = m.title; link.appendChild(main);");
-                out.println("      var meta = document.createElement('span'); meta.className = 'fa-panel-meta';");
-                out.println("      meta.textContent = current ? 'Current' : state === 'upcoming' ? faFormatIn(m.start - now) : state === 'now' ? 'until ' + m.endLabel : state === 'ended' ? 'ended ' + m.endLabel : '';");
-                out.println("      link.appendChild(meta);");
-                out.println("      item.appendChild(link);");
-                out.println("      if (m.joinUrl && /^https?:\\/\\//i.test(m.joinUrl) && (state === 'now' || state === 'upcoming')) {");
-                out.println("        var join = document.createElement('a'); join.className = 'fa-picker-join fa-panel-join'; join.href = m.joinUrl; join.target = '_blank'; join.rel = 'noopener noreferrer';");
-                out.println("        join.textContent = 'Join'; join.title = 'Open the meeting and start its clock';");
-                out.println("        (function(id) { join.addEventListener('click', function() { faJoinMeeting(id); }); })(m.id);");
-                out.println("        item.appendChild(join);");
-                out.println("      }");
-                out.println("      listEl.appendChild(item);");
-                out.println("    }");
-                out.println("  }");
-                out.println("  function faUpdateMeetingViews() {");
-                out.println("    var now = faState.serverNowEpochMs || 0; var list = faState.meetings || [];");
-                out.println("    faRenderMeetingsPanel(now);");
-                out.println("    var rows = document.querySelectorAll('#fa-meetings-drawer .fa-picker-row[data-start]');");
-                out.println("    for (var r = 0; r < rows.length; r++) {");
-                out.println("      var start = parseInt(rows[r].getAttribute('data-start'), 10); var end = parseInt(rows[r].getAttribute('data-end'), 10);");
-                out.println("      var rowState = faMeetingState(start, end, now);");
-                out.println("      rows[r].classList.toggle('fa-picker-dim', rowState === 'ended');");
-                out.println("      rows[r].classList.toggle('fa-picker-live', rowState === 'now');");
-                out.println("      var rel = rows[r].querySelector('.fa-picker-rel'); if (!rel) { continue; }");
-                out.println("      rel.textContent = rowState === 'ended' ? 'ended ' + (rows[r].getAttribute('data-end-label') || '') : rowState === 'now' ? 'now' : faFormatIn(start - now);");
-                out.println("    }");
-                out.println("  }");
-                out.println("  function faDrawMeetingArcs(svg, cx, cy, radius, nowMinute) {");
-                out.println("    var now = faState.serverNowEpochMs; if (!now) { return; }");
-                out.println("    var handMs = now - (now % 60000);");
-                out.println("    var limit = (now - handMs) / 60000 + 58;");
-                out.println("    var arcs = [];");
-                out.println("    var source = faState.meetingArcs || [];");
-                out.println("    for (var i = 0; i < source.length; i++) {");
-                out.println("      var s = source[i].startEpochMs; var e = source[i].endEpochMs;");
-                out.println("      if (!s || !e || e <= now) { continue; }");
-                out.println("      var startOffset = (s - handMs) / 60000; var endOffset = (e - handMs) / 60000;");
-                out.println("      if (startOffset >= limit) { continue; }");
-                out.println("      var live = s <= now;");
-                out.println("      var from = live ? 0 : startOffset + 0.5;");
-                out.println("      var to = Math.min(endOffset, limit) - 0.5;");
-                out.println("      if (to - from < 0.1) { continue; }");
-                out.println("      arcs.push({ startOffset: live ? 0 : startOffset, endOffset: endOffset, from: from, to: to, live: live });");
-                out.println("    }");
-                out.println("    arcs.sort(function(a, b) { return a.startOffset - b.startOffset; });");
-                out.println("    var laneEnds = [];");
-                out.println("    for (var a = 0; a < arcs.length; a++) {");
-                out.println("      var lane = 0;");
-                out.println("      while (lane < laneEnds.length && laneEnds[lane] > arcs[a].startOffset) { lane++; }");
-                out.println("      laneEnds[lane] = arcs[a].endOffset;");
-                out.println("      var r = radius + 31 - Math.min(lane, 1) * 15;");
-                out.println("      var p0 = faPolar(cx, cy, r, nowMinute + arcs[a].from);");
-                out.println("      var p1 = faPolar(cx, cy, r, nowMinute + arcs[a].to);");
-                out.println("      var path = faSvgEl('path');");
-                out.println("      path.setAttribute('d', 'M ' + p0.x + ' ' + p0.y + ' A ' + r + ' ' + r + ' 0 ' + ((arcs[a].to - arcs[a].from) > 30 ? 1 : 0) + ' 1 ' + p1.x + ' ' + p1.y);");
-                out.println("      path.setAttribute('fill', 'none');");
-                out.println("      path.setAttribute('stroke', arcs[a].live ? '#2a4f9e' : '#7d97d4');");
-                out.println("      path.setAttribute('stroke-width', '11');");
-                out.println("      path.setAttribute('class', 'fa-meeting-arc');");
-                out.println("      svg.appendChild(path);");
-                out.println("    }");
-                out.println("  }");
         }
 
         private void printStyles(PrintWriter out) {
@@ -2153,9 +1795,6 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-history-planned { color: #66765f; }");
                 out.println("  .fa-history-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 3px; }");
                 out.println("  .fa-drawer-foot { flex: 0 0 auto; padding: 10px 12px; border-top: 1px solid #d8e0d6; }");
-                out.println("  .fa-chime-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 13px; color: #3d553d; }");
-                out.println("  .fa-chime-setting select { padding: 4px 6px; border: 1px solid #bfcdbb; border-radius: 6px; font: inherit; background: #fcfffb; }");
-                out.println("  .fa-chime-preview { padding: 3px 9px; border: 1px solid #bfcdbb; border-radius: 6px; background: #f4f8f2; color: #2a4f2a; cursor: pointer; font-size: 12px; }");
                 out.println("  .fa-chime-status { font-size: 12px; color: #5b6b58; }");
                 out.println("  .fa-drawer-empty { color: #8a968a; font-style: italic; }");
                 out.println("  .fa-context-strip { padding: 4px; }");
@@ -2175,23 +1814,14 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-panel-link { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 4px 6px; border-radius: 6px; color: #233423; text-decoration: none; font-size: 13px; }");
                 out.println("  .fa-panel-link:hover { background: #edf5ea; }");
                 out.println("  .fa-panel-when { flex: 0 0 auto; min-width: 42px; color: #5b6b58; font-size: 12px; font-weight: 600; white-space: nowrap; }");
-                out.println("  .fa-panel-pos { min-width: 22px; text-align: right; color: #7f9b7f; }");
                 out.println("  .fa-panel-main { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }");
                 out.println("  .fa-panel-icon { flex: 0 0 18px; text-align: center; font-size: 14px; line-height: 1; }");
                 out.println("  .fa-panel-project { font-size: 11px; font-weight: 400; letter-spacing: .03em; text-transform: uppercase; color: #4a6350; }");
                 out.println("  .fa-panel-meta { flex: 0 0 auto; color: #5b6b58; font-size: 12px; white-space: nowrap; }");
-                out.println("  .fa-panel-tag { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }");
-                out.println("  .fa-panel-tag-closeout { background: #fbf0d9; color: #7a5a1a; }");
-                out.println("  .fa-panel-tag-now { background: #2a4f9e; color: #fff; }");
-                out.println("  .fa-mtg-now .fa-panel-link { background: #e8eef9; }");
-                out.println("  .fa-mtg-now .fa-panel-main { color: #2a4f9e; }");
                 out.println("  .fa-panel-current .fa-panel-meta { color: #2f8c2f; font-weight: 700; }");
-                out.println("  .fa-panel-join { margin-bottom: 0; padding: 3px 8px; }");
                 out.println("  .fa-strip-row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: #233423; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }");
                 out.println("  .fa-strip-row:hover, .fa-strip-row:focus-visible { background: #edf5ea; }");
                 out.println("  .fa-strip-label { flex: 0 0 auto; min-width: 110px; font-weight: 700; color: #293829; }");
-                out.println("  .fa-strip-preview { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #3d4f3d; }");
-                out.println("  .fa-strip-faint { color: #9aa79a; font-style: italic; }");
                 out.println("  .fa-strip-wrap { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: #fbf0d9; color: #7a5a1a; font-size: 12px; font-weight: 600; }");
                 out.println("  .fa-strip-now { color: #2a4f9e; font-weight: 700; }");
                 out.println("  .fa-strip-note { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: #fbf0d9; color: #7a5a1a; font-size: 11px; }");
@@ -2307,10 +1937,6 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }");
                 // Version switcher, beside the close button.
                 out.println("  .fa-topbar { padding-right: 96px; }");
-                out.println("  .fa-layout-switch { position: fixed; right: 58px; top: 10px; z-index: 60; display: flex; flex-direction: column; gap: 2px; }");
-                out.println("  .fa-layout-opt { display: block; width: 28px; height: 18px; box-sizing: border-box; border: 1px solid #a9bba6; border-radius: 5px; background: #fff; color: #5b6b58; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; text-decoration: none; }");
-                out.println("  .fa-layout-opt:hover { background: #edf5ea; border-color: #7f9b7f; }");
-                out.println("  .fa-layout-opt-active { background: #2f8c2f; border-color: #2a6f2a; color: #fff; }");
                 // Timeline layout (B)
                 out.println("  .fa-timeline .fa-panel-notes { flex: 3 1 0; }");
                 out.println("  .fa-daystrip { flex: 0 0 auto; margin-top: 8px; padding: 6px 10px 18px; background: #ffffffd4; border: 1px solid #ced8cb; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }");
