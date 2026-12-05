@@ -378,14 +378,17 @@ public class TemplateManagementServlet extends ClientServlet {
                         out.println("<div id='tmplSchedW_" + id + "'"
                                         + ("W".equals(editTmplType) ? "" : " style='display:none;'")
                                         + ">");
-                        out.println("<label>Days of Week (e.g. MON,WED,FRI)</label>");
+                        out.println("<label>Days of Week (e.g. MON,WED,FRI; work templates: FWD first working day, LWD last working day)</label>");
                         out.println("<input type='text' id='tmplDow_" + id + "' value='" + esc(schedDow)
                                         + "' placeholder='MON,TUE,WED,THU,FRI'>");
                         out.println("</div>");
                         out.println("<div id='tmplSchedM_" + id + "'"
                                         + ("M".equals(editTmplType) ? "" : " style='display:none;'")
                                         + ">");
-                        out.println("<label>Days of Month (e.g. 1,15 or L for last day)</label>");
+                        out.println("<label>Days of Month (e.g. 1,15; W1-MON first Monday; WL-FRI last Friday)</label>");
+                out.println("<div style='font-size:0.85em;color:#666;margin-bottom:4px;'>Work templates can follow your working days: "
+                                + "FWD first working day, LWD last working day, WD3 third working day, "
+                                + "WW1-MON first working Monday, WWL-FRI last working Friday.</div>");
                         out.println("<input type='text' id='tmplDom_" + id + "' value='" + esc(schedDom)
                                         + "' placeholder='1,15'>");
                         out.println("</div>");

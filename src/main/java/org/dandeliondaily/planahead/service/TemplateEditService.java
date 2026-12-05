@@ -274,6 +274,9 @@ public class TemplateEditService {
         checkLength(daysOfQuarter, MAX_DAYS_OF_QUARTER, "scheduleDaysOfQuarter", "");
         checkLength(daysOfYear, MAX_DAYS_OF_YEAR, "scheduleDaysOfYear", "");
         checkPattern(templateType, daysOfWeek, daysOfMonth, daysOfQuarter, daysOfYear, owner.today);
+        if (personal) {
+            checkNoWorkingDayRule(templateType, daysOfWeek, daysOfMonth);
+        }
 
         String linkUrl = edit.linkUrl != null ? edit.linkUrl.trim() : (action == null ? "" : n(action.getLinkUrl()));
         if (linkUrl.length() > MAX_LINK_URL) {
@@ -587,9 +590,21 @@ public class TemplateEditService {
             }
             if (patternEvaluator.matchingDates(type, t, today, today.plusYears(3)).isEmpty()) {
                 throw new TemplateEditException("invalid_arguments", field + ": \"" + t
-                        + "\" isn't a schedule day Dandelion understands (e.g. MON for weekly, 15 or W1-MON or "
-                        + "WL-FRI for monthly, 46 or W13-FRI for quarterly, 1225 for yearly).");
+                        + "\" isn't a schedule day Dandelion understands (e.g. MON, FWD or LWD for weekly; 15, W1-MON, "
+                        + "WL-FRI, FWD, LWD, WD3, WW1-MON or WWL-FRI for monthly; 46 or W13-FRI for quarterly; "
+                        + "1225 for yearly).");
             }
+        }
+    }
+
+    /** Working-day rules follow work availability, so only work templates can use them. */
+    static void checkNoWorkingDayRule(TemplateType type, String daysOfWeek, String daysOfMonth) {
+        String pattern = type == TemplateType.WEEKLY ? daysOfWeek
+                : type == TemplateType.MONTHLY ? daysOfMonth : null;
+        if (SchedulePatternEvaluator.hasWorkingDayToken(pattern)) {
+            throw new TemplateEditException("invalid_arguments",
+                    "Working-day rules (FWD, LWD, WD{n}, WW{n}-{day}, WWL-{day}) follow your work days, "
+                            + "so only work templates can use them.");
         }
     }
 

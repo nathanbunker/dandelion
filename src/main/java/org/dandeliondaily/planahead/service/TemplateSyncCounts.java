@@ -12,6 +12,8 @@ public class TemplateSyncCounts {
     int cancelled;
     /** New instances generated in the advance window. */
     int created;
+    /** Future open instances moved off a day that stopped being a working day (working-day rules). */
+    int moved;
 
     public int getRefreshed() {
         return refreshed;
@@ -30,6 +32,9 @@ public class TemplateSyncCounts {
         map.put("refreshed", Integer.valueOf(refreshed));
         map.put("cancelled", Integer.valueOf(cancelled));
         map.put("created", Integer.valueOf(created));
+        if (moved > 0) {
+            map.put("moved", Integer.valueOf(moved));
+        }
         return map;
     }
 
@@ -39,6 +44,7 @@ public class TemplateSyncCounts {
         append(sb, refreshed, "upcoming action", "refreshed");
         append(sb, cancelled, "upcoming action", "cancelled");
         append(sb, created, "new action", "created");
+        append(sb, moved, "upcoming action", "moved to a working day");
         return sb.toString();
     }
 

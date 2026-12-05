@@ -48,7 +48,11 @@ public class UpdateTemplateTool implements McpTool {
                 + "Schedule patterns, set on the field matching templateType (DAILY needs none; an empty pattern "
                 + "means every day): scheduleDaysOfWeek like MON,WED,FRI; scheduleDaysOfMonth like 1,15 or "
                 + "W1-MON (first Monday) or WL-FRI (last Friday); scheduleDaysOfQuarter like 1,46 (day of quarter) "
-                + "or W1-MON, W13-FRI, WL-FRI; scheduleDaysOfYear like 0101,1225 (MMDD). Work templates only land "
+                + "or W1-MON, W13-FRI, WL-FRI; scheduleDaysOfYear like 0101,1225 (MMDD). Work templates can also follow "
+                + "the person's working days (day availability): weekly FWD or LWD (first or last working day of "
+                + "the week, e.g. a weekly update that moves to Thursday when Friday is off); monthly FWD, LWD, "
+                + "WD{n} (nth working day), WW{n}-{day} (nth working Monday etc.) or WWL-{day} (last working "
+                + "Friday etc.); a week or month with no such day gets none. Work templates only land "
                 + "on working days; missedActionBehavior decides what happens to a missed or non-working-day "
                 + "action: AUTO_CANCEL, CARRY_FORWARD (to the next working day) or IGNORE.\n"
                 + "Agents: agent {performedBy, handoffMode?, handoffTemplateId?, handoffProjectId?, workloadKey?} "
@@ -72,8 +76,11 @@ public class UpdateTemplateTool implements McpTool {
                 "mode", McpSchema.stringEnum("create only.", "WORK", "PERSONAL"),
                 "description", McpSchema.string("What each generated action says."),
                 "templateType", McpSchema.stringEnum(null, "DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY"),
-                "scheduleDaysOfWeek", McpSchema.string("WEEKLY pattern, e.g. MON,WED,FRI."),
-                "scheduleDaysOfMonth", McpSchema.string("MONTHLY pattern, e.g. 1,15 or W1-MON or WL-FRI."),
+                "scheduleDaysOfWeek", McpSchema.string("WEEKLY pattern, e.g. MON,WED,FRI. Work templates "
+                        + "only: FWD (first working day of the week) or LWD (last working day of the week)."),
+                "scheduleDaysOfMonth", McpSchema.string("MONTHLY pattern, e.g. 1,15 or W1-MON or WL-FRI. "
+                        + "Work templates only: FWD/LWD (first/last working day of the month), WD3 (third "
+                        + "working day), WW1-MON (first working Monday), WWL-FRI (last working Friday)."),
                 "scheduleDaysOfQuarter", McpSchema.string("QUARTERLY pattern, e.g. 1,46 or W13-FRI."),
                 "scheduleDaysOfYear", McpSchema.string("YEARLY pattern, MMDD, e.g. 0101,1225."),
                 "autoGenerate", McpSchema.bool("false pauses the template and cancels its future open actions."),

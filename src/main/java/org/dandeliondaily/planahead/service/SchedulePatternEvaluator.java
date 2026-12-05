@@ -6,6 +6,7 @@ import java.time.Month;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.openimmunizationsoftware.pt.model.TemplateType;
 
@@ -27,12 +28,58 @@ import org.openimmunizationsoftware.pt.model.TemplateType;
  */
 public class SchedulePatternEvaluator {
 
+    /** Monday to Friday: the working days assumed when no availability calendar is given. */
+    public static final Predicate<LocalDate> WEEKDAYS = d -> d.getDayOfWeek() != DayOfWeek.SATURDAY
+            && d.getDayOfWeek() != DayOfWeek.SUNDAY;
+
     /**
      * Returns all dates in [from, toInclusive] that match the template's schedule.
      * Returns an empty list for any null argument or inverted range.
+     * Working-day tokens (see {@link #isWorkingDayToken(String)}) assume Monday to Friday.
      */
     public List<LocalDate> matchingDates(TemplateType type, String pattern,
             LocalDate from, LocalDate toInclusive) {
+        return matchingDates(type, pattern, from, toInclusive, WEEKDAYS);
+    }
+
+    /**
+     * As {@link #matchingDates(TemplateType, String, LocalDate, LocalDate)}, resolving working-day
+     * tokens (weekly FWD/LWD; monthly FWD/LWD/WD{n}/WW{n}-{day}/WWL-{day}) against the given
+     * working-day test. Other tokens ignore it.
+     */
+    public List<LocalDate> matchingDates(TemplateType type, String pattern,
+            LocalDate from, LocalDate toInclusive, Predicate<LocalDate> workday) {
+        return evaluate(type, pattern, from, toInclusive, workday == null ? WEEKDAYS : workday);
+    }
+
+    /**
+     * True when the token's date depends on which days are working days: FWD (first working day),
+     * LWD (last working day), WD{n} (nth working day), WW{n}-{day} and WWL-{day} (nth or last
+     * working Monday, etc.).
+     */
+    public static boolean isWorkingDayToken(String token) {
+        if (token == null) {
+            return false;
+        }
+        String t = token.trim().toUpperCase();
+        return t.equals("FWD") || t.equals("LWD") || t.startsWith("WD") || t.startsWith("WW");
+    }
+
+    /** True when any token in the pattern is a working-day token. */
+    public static boolean hasWorkingDayToken(String pattern) {
+        if (pattern == null) {
+            return false;
+        }
+        for (String token : pattern.split(",")) {
+            if (isWorkingDayToken(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<LocalDate> evaluate(TemplateType type, String pattern,
+            LocalDate from, LocalDate toInclusive, Predicate<LocalDate> workday) {
         List<LocalDate> result = new ArrayList<>();
         if (type == null || from == null || toInclusive == null || from.isAfter(toInclusive)) {
             return result;
@@ -44,10 +91,10 @@ public class SchedulePatternEvaluator {
                 }
                 break;
             case WEEKLY:
-                addWeeklyMatches(pattern, from, toInclusive, result);
+                addWeeklyMatches(pattern, from, toInclusive, result, workday);
                 break;
             case MONTHLY:
-                addMonthlyMatches(pattern, from, toInclusive, result);
+                addMonthlyMatches(pattern, from, toInclusive, result, workday);
                 break;
             case QUARTERLY:
                 addQuarterlyMatches(pattern, from, toInclusive, result);
@@ -66,7 +113,7 @@ public class SchedulePatternEvaluator {
     // -------------------------------------------------------------------------
 
     private void addWeeklyMatches(String pattern, LocalDate from, LocalDate toInclusive,
-            List<LocalDate> result) {
+            List<LocalDate> result, Predicate<LocalDate> workday) {
         if (isBlank(pattern)) {
             // null/empty = every day in range
             for (LocalDate d = from; !d.isAfter(toInclusive); d = d.plusDays(1)) {
@@ -79,6 +126,118 @@ public class SchedulePatternEvaluator {
             if (days.contains(d.getDayOfWeek())) {
                 result.add(d);
             }
+        }
+        boolean first = false;
+        boolean last = false;
+        for (String token : pattern.split(",")) {
+            String t = token.trim().toUpperCase();
+            first |= t.equals("FWD");
+            last |= t.equals("LWD");
+        }
+        if (first || last) {
+            // Weeks run Monday to Sunday; resolve each whole week, then keep what falls in range.
+            for (LocalDate monday = from.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                    !monday.isAfter(toInclusive); monday = monday.plusWeeks(1)) {
+                LocalDate sunday = monday.plusDays(6);
+                if (first) {
+                    addInRange(firstWorkingDay(monday, sunday, workday), from, toInclusive, result);
+                }
+                if (last) {
+                    addInRange(lastWorkingDay(monday, sunday, workday), from, toInclusive, result);
+                }
+            }
+            result.sort(null);
+        }
+    }
+
+    private static void addInRange(LocalDate candidate, LocalDate from, LocalDate toInclusive,
+            List<LocalDate> result) {
+        if (candidate != null && !candidate.isBefore(from) && !candidate.isAfter(toInclusive)
+                && !result.contains(candidate)) {
+            result.add(candidate);
+        }
+    }
+
+    private static LocalDate firstWorkingDay(LocalDate start, LocalDate end, Predicate<LocalDate> workday) {
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            if (workday.test(d)) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    private static LocalDate lastWorkingDay(LocalDate start, LocalDate end, Predicate<LocalDate> workday) {
+        for (LocalDate d = end; !d.isBefore(start); d = d.minusDays(1)) {
+            if (workday.test(d)) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Resolve a monthly working-day token: FWD, LWD, WD{n} (nth working day), WW{n}-{day}
+     * (nth working occurrence of a weekday) or WWL-{day} (last working occurrence). Returns null
+     * when the month has no such day.
+     */
+    private static LocalDate resolveWorkingDayInMonth(String token, LocalDate monthFirst,
+            Predicate<LocalDate> workday) {
+        String t = token.trim().toUpperCase();
+        LocalDate monthLast = monthFirst.withDayOfMonth(monthFirst.lengthOfMonth());
+        if (t.equals("FWD")) {
+            return firstWorkingDay(monthFirst, monthLast, workday);
+        }
+        if (t.equals("LWD")) {
+            return lastWorkingDay(monthFirst, monthLast, workday);
+        }
+        if (t.startsWith("WD")) {
+            int n = parsePositive(t.substring(2));
+            if (n < 1) {
+                return null;
+            }
+            int seen = 0;
+            for (LocalDate d = monthFirst; !d.isAfter(monthLast); d = d.plusDays(1)) {
+                if (workday.test(d) && ++seen == n) {
+                    return d;
+                }
+            }
+            return null;
+        }
+        if (t.startsWith("WW")) {
+            int dash = t.indexOf('-');
+            if (dash < 3) {
+                return null;
+            }
+            String weekPart = t.substring(2, dash);
+            DayOfWeek dow = parseDayOfWeek(t.substring(dash + 1));
+            if (dow == null) {
+                return null;
+            }
+            List<LocalDate> working = new ArrayList<>();
+            for (LocalDate d = monthFirst.with(TemporalAdjusters.nextOrSame(dow)); !d.isAfter(monthLast);
+                    d = d.plusWeeks(1)) {
+                if (workday.test(d)) {
+                    working.add(d);
+                }
+            }
+            if (weekPart.equals("L")) {
+                return working.isEmpty() ? null : working.get(working.size() - 1);
+            }
+            int n = parsePositive(weekPart);
+            if (n < 1 || n > 5) {
+                return null;
+            }
+            return n <= working.size() ? working.get(n - 1) : null;
+        }
+        return null;
+    }
+
+    private static int parsePositive(String s) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return -1;
         }
     }
 
@@ -98,7 +257,7 @@ public class SchedulePatternEvaluator {
     // -------------------------------------------------------------------------
 
     private void addMonthlyMatches(String pattern, LocalDate from, LocalDate toInclusive,
-            List<LocalDate> result) {
+            List<LocalDate> result, Predicate<LocalDate> workday) {
         if (isBlank(pattern)) {
             for (LocalDate d = from; !d.isAfter(toInclusive); d = d.plusDays(1)) {
                 result.add(d);
@@ -110,7 +269,7 @@ public class SchedulePatternEvaluator {
         LocalDate lastMonth = toInclusive.withDayOfMonth(1);
         while (!monthCursor.isAfter(lastMonth)) {
             for (String token : pattern.split(",")) {
-                LocalDate candidate = resolveMonthlyToken(token.trim(), monthCursor);
+                LocalDate candidate = resolveMonthlyToken(token.trim(), monthCursor, workday);
                 if (candidate != null
                         && !candidate.isBefore(from)
                         && !candidate.isAfter(toInclusive)
@@ -125,11 +284,19 @@ public class SchedulePatternEvaluator {
 
     /**
      * Resolve a single monthly token against the first day of a month.
-     * Token: numeric day number OR W{n}-{day} OR WL-{day}
+     * Token: numeric day number OR W{n}-{day} OR WL-{day}, or a working-day token
+     * (FWD, LWD, WD{n}, WW{n}-{day}, WWL-{day}) resolved against {@code workday}
      */
     LocalDate resolveMonthlyToken(String token, LocalDate monthFirst) {
+        return resolveMonthlyToken(token, monthFirst, WEEKDAYS);
+    }
+
+    LocalDate resolveMonthlyToken(String token, LocalDate monthFirst, Predicate<LocalDate> workday) {
         if (isBlank(token)) {
             return null;
+        }
+        if (isWorkingDayToken(token)) {
+            return resolveWorkingDayInMonth(token, monthFirst, workday);
         }
         if (token.startsWith("W") || token.startsWith("w")) {
             return resolveWeekPositionInMonth(token, monthFirst);

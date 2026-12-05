@@ -82,6 +82,15 @@ Comma-separated day abbreviations.
 
 Valid tokens: `MON`, `TUE`, `WED`, `THU`, `FRI`, `SAT`, `SUN`
 
+**Working-day rules (work templates only):**
+
+| Example | Meaning |
+|---|---|
+| `FWD` | First working day of the week (Monday to Sunday) |
+| `LWD` | Last working day of the week: Friday, or Thursday when Friday is off |
+
+See [Working-day rules](#working-day-rules) below.
+
 ---
 
 ### Monthly (`schedule_days_of_month`)
@@ -108,6 +117,32 @@ The numeric day of the month.
 | `W2-FRI` | Second Friday of the month |
 | `WL-FRI` | Last Friday of the month |
 | `W1-MON,WL-FRI` | First Monday and last Friday |
+
+**Format C — Working-day rules (work templates only):**
+
+| Example | Meaning |
+|---|---|
+| `FWD` | First working day of the month |
+| `LWD` | Last working day of the month |
+| `WD3` | Third working day of the month |
+| `WW1-MON` | First Monday of the month that is a working day |
+| `WWL-FRI` | Last Friday of the month that is a working day |
+| `WW1-MON,WW3-MON` | First and third working Mondays |
+
+`W1-MON` stays on the first Monday even when it is off (missed-action behavior then applies);
+`WW1-MON` moves to the next Monday that is a working day.
+
+### Working-day rules
+
+Weekly `FWD`/`LWD` and monthly `FWD`/`LWD`/`WD{n}`/`WW{n}-{day}`/`WWL-{day}` pick their date from
+the person's day availability (`bill_expected`): a day is a working day when it is marked working
+with minutes; a day with no availability row is a working day Monday to Friday. A week or month with
+no matching working day gets no instance. The resolved date is always a working day, so
+`missed_action_behavior` only matters for instances left incomplete.
+
+If a day stops being a working day after its instance was generated, the next generation run moves
+that open instance to the rule's new date in the same week or month rather than creating a second
+one. Personal templates cannot use these rules (they don't follow work availability).
 
 ---
 
