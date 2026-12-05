@@ -47,6 +47,11 @@ public class GetPlanningContextTool implements McpTool {
                 + "time on work that runs alongside, such as agent sessions, which can overlap meetings), openMinutes "
                 + "(available minus planned, negative when overbooked), mightMinutes and otherMinutes (shown, not "
                 + "counted), unestimatedCount, and complete (false when the 200-action cap cut the read short). "
+                + "Each action also has processStage (FIRST, SECOND, PENULTIMATE, LAST or null), set on its template: "
+                + "those actions keep their place at the start or end of the day and are not reprioritized. "
+                + "Plan by days: use dayLoad to fit each day to its total, choose each action's day and bucket "
+                + "(Committed = must be done that day, Will, Might), and push the rest to named days. Don't "
+                + "plan by time of day or around meetings: availableMinutes is a daily total, not a schedule. "
                 + "Read-only.";
     }
 

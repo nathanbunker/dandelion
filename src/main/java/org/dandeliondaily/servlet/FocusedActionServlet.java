@@ -647,7 +647,6 @@ public class FocusedActionServlet extends ClientServlet {
 
         int currentId = currentAction == null ? 0 : currentAction.getActionNextId();
         int currentIndex = -1;
-        int allCurrentIndex = -1;
         // Concurrent actions wait in the Agent bar's Ready group: they stay on the day strip (they
         // are part of the day's load) but not in Up next, unless one is the current action.
         List<FocusActionPickerRenderer.Row> allRows = new ArrayList<FocusActionPickerRenderer.Row>();
@@ -660,9 +659,6 @@ public class FocusedActionServlet extends ClientServlet {
             boolean overdue = date != null && date.isBefore(today);
             FocusActionPickerRenderer.Row row = buildPickerRow(dataSession, queued, minutesToday, current, false,
                     overdue ? formatShortDate(date) : "");
-            if (current) {
-                allCurrentIndex = allRows.size();
-            }
             allRows.add(row);
             if (queued.isConcurrent() && !current) {
                 continue;
@@ -690,10 +686,8 @@ public class FocusedActionServlet extends ClientServlet {
                 ? new ArrayList<FocusActionPickerRenderer.Row>(
                         queueRows.subList(nextIndex, Math.min(queueRows.size(), nextIndex + UP_NEXT_PANEL_LIMIT)))
                 : new ArrayList<FocusActionPickerRenderer.Row>();
-        List<FocusActionPickerRenderer.Row> remaining = new ArrayList<FocusActionPickerRenderer.Row>();
-        int start = Math.max(0, allCurrentIndex);
-        remaining.addAll(allRows.subList(start, allRows.size()));
-        remaining.addAll(allRows.subList(0, start));
+        // Left today is the day in Today column order, the current action highlighted where it falls.
+        List<FocusActionPickerRenderer.Row> remaining = new ArrayList<FocusActionPickerRenderer.Row>(allRows);
         return new FocusedActionPageRenderer.UpNextData(groups, nextItem, nextIndex + 1, queueRows.size(),
                 currentIndex >= 0, upcoming).withRemaining(remaining).withAfterDone(firstOtherThan(queueRows, currentId))
                 .withQueueFilter(queueFilter, hiddenCount);

@@ -117,6 +117,21 @@ public class McpResource {
                 .build();
     }
 
+    /** Sent with initialize: how an agent plans with Dandelion. */
+    static final String SERVER_INSTRUCTIONS = "Dandelion plans by days, not by the clock. "
+            + "When you plan or reschedule work, choose the day an action belongs to and its bucket: "
+            + "Committed (it must be done that day), Will (planned for the day) or Might (if there is room). "
+            + "Fit each day to its total (get_planning_context dayLoad: availableMinutes against plannedMinutes) "
+            + "and move what doesn't fit to a named day. Within a bucket, order by value with apply_changes "
+            + "order_day: what matters most to what the person is doing goes first. "
+            + "Never place work around meetings or at a time of day, and don't write notes like 'start it "
+            + "before the 10:00 meeting' or 'review between meetings': available time is a daily total, and "
+            + "you don't know when the person starts, stops or takes breaks. Advice such as 'get this done "
+            + "today so you're ready for tomorrow' is the right kind: it makes the action Committed. "
+            + "Meetings (WILL_MEET) keep their start-time order. processStage (FIRST, SECOND, PENULTIMATE, "
+            + "LAST) is set on templates and fixes an action at the start or end of the day: read it, never "
+            + "set it, and don't reprioritize those actions. attentionMode CONCURRENT is a mode, not a time.";
+
     private ObjectNode buildInitializeResult(JsonNode params) {
         ObjectNode result = mapper.createObjectNode();
         String requestedVersion = params != null && params.hasNonNull("protocolVersion")
@@ -130,6 +145,7 @@ public class McpResource {
         serverInfo.put("name", SERVER_NAME);
         serverInfo.put("version", SERVER_VERSION);
         result.set("serverInfo", serverInfo);
+        result.put("instructions", SERVER_INSTRUCTIONS);
         return result;
     }
 

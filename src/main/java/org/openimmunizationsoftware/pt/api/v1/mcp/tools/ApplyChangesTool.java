@@ -100,8 +100,8 @@ public class ApplyChangesTool implements McpTool {
                 + "addNote.\n"
                 + "- order_day: {type, date, actions: [{actionNextId, asOf}, ...]}. Sets the order of work for a "
                 + "day (completionOrder), as the dashboard's up/down buttons do. Order only applies WITHIN a "
-                + "dashboard bucket: the dashboard always shows buckets in a fixed order (Overdue, Start of Work "
-                + "Day, Committed, Will, Personal (Morning), Might, Waiting, Will Meet, End of Work Day, Personal "
+                + "dashboard bucket: the dashboard always shows buckets in a fixed order (Start of Work Day, "
+                + "Overdue, Committed, Will, Personal (Morning), Might, Waiting, Will Meet, End of Work Day, Personal "
                 + "(Afternoon), Other), "
                 + "so listing a Might before a Will doesn't move the Might above the Will. The listed actions go "
                 + "first in their own bucket in the order given; the rest of each bucket follows in its current "
@@ -109,7 +109,10 @@ public class ApplyChangesTool implements McpTool {
                 + "\"dayOrder\") so you know the groups. Each action must be open and scheduled on date (for "
                 + "today, overdue actions also count); template-generated instances can be ordered. The result "
                 + "lists the new completionOrder and asOf of the ordered actions, plus any other actions on the "
-                + "day that were renumbered (their asOf changed too).";
+                + "day that were renumbered (their asOf changed too). Order by value (what matters most to what "
+                + "the person is doing goes first), not by when it would fit around meetings or a time of day; "
+                + "to change whether an action must be done that day, change its bucket (nextActionType) "
+                + "instead. Actions with a processStage keep their fixed place.";
     }
 
     @Override

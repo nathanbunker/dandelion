@@ -1171,12 +1171,14 @@ public class FocusedActionPageRenderer {
 
         /**
          * Timeline layout: the day strip across the bottom of the page. Every task left in today's
-         * queue, the current action first, is a segment as wide as its remaining estimate, coloured by
-         * kind (committed, will, might). The strip is 8 hours wide: less work left makes it shorter,
+         * queue, in Today column order with the current action highlighted where it falls, is a segment
+         * as wide as its remaining estimate, coloured by kind (committed, will, might). "Next" marks the
+         * action Done will pick. The strip is 8 hours wide: less work left makes it shorter,
          * more work squeezes the segments to fit. Hovering shows a task; clicking switches to it.
          */
         private void renderDayStrip(PrintWriter out, UpNextData upNext) {
                 List<FocusActionPickerRenderer.Row> rows = upNext.getRemaining();
+                FocusActionPickerRenderer.Row afterDone = upNext.getAfterDone();
                 int remainingTotal = 0;
                 int displayTotal = 0;
                 int unestimated = 0;
@@ -1238,8 +1240,9 @@ public class FocusedActionPageRenderer {
                         if (n(row.getWhenLabel()).length() > 0) {
                                 meta.append(" · overdue since ").append(row.getWhenLabel());
                         }
-                        int ahead = rows.get(0).isCurrent() ? i : i + 1;
-                        String label = current ? "Now" : ahead == 1 ? "Next" : ahead + " ahead";
+                        String label = current ? "Now"
+                                        : afterDone != null && afterDone.getActionNextId() == row.getActionNextId() ? "Next"
+                                                        : (i + 1) + " of " + rows.size();
                         String classes = "fa-ds-seg fa-ds-" + kind + (left[i] < 0 ? " fa-ds-noest" : "")
                                         + (current ? " fa-ds-current" : "") + (row.isMeeting() ? " fa-ds-meeting" : "");
                         String attrs = " style=\"flex-grow:" + display[i] + "\""

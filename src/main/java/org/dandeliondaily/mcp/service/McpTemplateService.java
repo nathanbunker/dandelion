@@ -327,6 +327,8 @@ public class McpTemplateService {
         }
         map.put("estimateMinutes", template.getNextTimeEstimate());
         map.put("attentionMode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(template));
+        // Read only: set in the template editor, never through the MCP.
+        map.put("processStage", template.getProcessStage() == null ? null : template.getProcessStage().name());
         map.put("linkUrl", template.getLinkUrl());
         map.put("notes", template.getNextNotes());
         if (template.getPerformedByAgent() != null && template.getPerformedByAgent().length() > 0) {
