@@ -9,6 +9,7 @@ import org.dandeliondaily.shared.render.ActionRescheduleRenderer;
 import org.dandeliondaily.focus.service.FocusQueueFilter;
 import org.dandeliondaily.shared.render.QuickCaptureRenderer;
 import org.dandeliondaily.shared.render.ActionThreadView;
+import org.dandeliondaily.shared.service.ActionNotNowService;
 import org.dandeliondaily.shared.service.ActionThreadService;
 import org.openimmunizationsoftware.pt.AppReq;
 import org.openimmunizationsoftware.pt.model.ActionNext;
@@ -122,6 +123,19 @@ public class FocusedActionPageRenderer {
 
                 public FocusQueueFilter getQueueFilter() {
                         return queueFilter;
+                }
+
+                private List<ActionNotNowService.Option> notNowOptions = Collections.emptyList();
+
+                /** The Not now choices for the current action (ActionNotNowService); empty hides Not now. */
+                public UpNextData withNotNowOptions(List<ActionNotNowService.Option> notNowOptions) {
+                        this.notNowOptions = notNowOptions == null ? Collections.<ActionNotNowService.Option>emptyList()
+                                        : notNowOptions;
+                        return this;
+                }
+
+                public List<ActionNotNowService.Option> getNotNowOptions() {
+                        return notNowOptions;
                 }
 
                 public int getHiddenCount() {
@@ -1057,7 +1071,9 @@ public class FocusedActionPageRenderer {
          * Wrap-up layout (C): the work form. What you did, optional details (kept as the outcome note
          * on the action taken, so they show in History) and an optional next step, then a button
          * that acts at once: Save progress keeps this action current, Done completes it and moves on.
-         * Blocked and Delete sit in a menu. Enter saves progress; Ctrl+Enter is Done.
+         * Not now, Blocked and Delete sit in a menu. Not now opens its choices inline; each one puts the
+         * action off and moves on as Done does, without completing it. Enter saves progress; Ctrl+Enter
+         * is Done.
          */
         private void renderWrapUpForm(PrintWriter out, ActionNext action, UpNextData upNext) {
                 FocusActionPickerRenderer.Row afterDone = upNext.getAfterDone();
@@ -1087,8 +1103,21 @@ public class FocusedActionPageRenderer {
                                 + " title=\"Complete this action and move on (Ctrl+Enter)\">&#10003; Done</button>");
                 out.println("              <span class=\"fa-wrap-menu\">");
                 out.println("                <button type=\"button\" id=\"faWrapMenuBtn\" class=\"fa-secondary-btn fa-wrap-btn\" aria-haspopup=\"true\""
-                                + " aria-expanded=\"false\" title=\"More: Blocked, Delete\" onclick=\"faWrapMenu()\">&hellip;</button>");
+                                + " aria-expanded=\"false\" title=\"More: " + (upNext.getNotNowOptions().isEmpty() ? "" : "Not now, ")
+                                + "Blocked, Delete\" onclick=\"faWrapMenu()\">&hellip;</button>");
                 out.println("                <span id=\"faWrapMenuList\" class=\"fa-wrap-menu-list\" hidden>");
+                if (!upNext.getNotNowOptions().isEmpty()) {
+                        out.println("                  <button type=\"button\" id=\"faWrapNotNowBtn\" aria-expanded=\"false\" aria-controls=\"faWrapNotNowList\""
+                                        + " onclick=\"faWrapNotNowToggle()\">Not now&hellip;</button>");
+                        out.println("                  <span id=\"faWrapNotNowList\" class=\"fa-wrap-notnow\" hidden>");
+                        for (ActionNotNowService.Option option : upNext.getNotNowOptions()) {
+                                String handler = option.getChoice() == ActionNotNowService.Choice.DAY ? "faWrapNotNowPickDay()"
+                                                : "faWrapNotNow('" + option.getChoice().name() + "')";
+                                out.println("                    <button type=\"button\" title=\"" + escapeHtml(option.getTitle()) + "\" onclick=\""
+                                                + handler + "\">" + escapeHtml(option.getLabel()) + "</button>");
+                        }
+                        out.println("                  </span>");
+                }
                 out.println("                  <button type=\"button\" onclick=\"faWrapSubmit('BLOCKED')\">Blocked: wait on the next step</button>");
                 // An inline handler looks names up on the form first, where every control is a
                 // property by its id: a handler named like an id in this form calls the element, not
@@ -1106,6 +1135,8 @@ public class FocusedActionPageRenderer {
                 out.println("            <input type=\"hidden\" name=\"action\" value=\"WorkNext\" />");
                 out.println("            <input type=\"hidden\" id=\"faWrapWorkStatus\" name=\"workStatus\" value=\"IN_PROGRESS\" />");
                 out.println("            <input type=\"hidden\" id=\"faWrapStay\" name=\"stay\" value=\"\" />");
+                out.println("            <input type=\"hidden\" id=\"faWrapNotNowChoice\" name=\"notNow\" value=\"\" />");
+                out.println("            <input type=\"hidden\" id=\"faWrapNotNowDate\" name=\"notNowDate\" value=\"\" />");
                 out.println("            <input type=\"hidden\" name=\"completingActionNextId\" value=\"" + action.getActionNextId() + "\" />");
                 out.println("          </form>");
                 out.println("        </div>");
@@ -1124,7 +1155,21 @@ public class FocusedActionPageRenderer {
                 out.println("    var list = faWrapEl('faWrapMenuList'); var btn = faWrapEl('faWrapMenuBtn');");
                 out.println("    var show = open === undefined ? list.hidden : !!open;");
                 out.println("    list.hidden = !show; btn.setAttribute('aria-expanded', show ? 'true' : 'false');");
-                out.println("    if (!show) { faWrapDisarmDelete(); }");
+                out.println("    if (!show) { faWrapDisarmDelete(); faWrapNotNowToggle(false); }");
+                out.println("  }");
+                out.println("  function faWrapNotNowToggle(open) {");
+                out.println("    var list = faWrapEl('faWrapNotNowList'); var btn = faWrapEl('faWrapNotNowBtn'); if (!list) { return; }");
+                out.println("    var show = open === undefined ? list.hidden : !!open;");
+                out.println("    list.hidden = !show; btn.setAttribute('aria-expanded', show ? 'true' : 'false');");
+                out.println("  }");
+                out.println("  function faWrapNotNow(choice, day) {");
+                out.println("    faWrapEl('faWrapNotNowChoice').value = choice; faWrapEl('faWrapNotNowDate').value = day || '';");
+                out.println("    faWrapSubmit('NOT_NOW');");
+                out.println("  }");
+                // Pick a day: the shared Reschedule box chooses the day; Not now moves it (twins, History, move on).
+                out.println("  function faWrapNotNowPickDay() {");
+                out.println("    faWrapMenu(false);");
+                out.println("    ActionReschedule.open(faState.actionNextId, { onPick: function(iso) { faWrapNotNow('DAY', iso); } });");
                 out.println("  }");
                 out.println("  function faWrapDisarmDelete() { clearTimeout(faWrap.deleteArmed); faWrap.deleteArmed = null; var d = faWrapEl('faWrapDelete'); if (d) { d.textContent = 'Delete this action'; } }");
                 out.println("  function faWrapAskDelete() {");
@@ -1143,7 +1188,7 @@ public class FocusedActionPageRenderer {
                 out.println("    faWrap.sending = true;");
                 out.println("    var buttons = document.querySelectorAll('#faWrapForm .fa-wrap-btn, #faWrapMenuList button');");
                 out.println("    for (var i = 0; i < buttons.length; i++) { buttons[i].disabled = true; }");
-                out.println("    faWrapSay(status === 'COMPLETE' ? 'Completing\\u2026' : status === 'IN_PROGRESS' ? 'Saving\\u2026' : 'Working\\u2026');");
+                out.println("    faWrapSay(status === 'COMPLETE' ? 'Completing\\u2026' : status === 'IN_PROGRESS' ? 'Saving\\u2026' : status === 'NOT_NOW' ? 'Putting it off\\u2026' : 'Working\\u2026');");
                 out.println("    faWrapEl('faWrapForm').submit();");
                 out.println("  }");
                 out.println("  (function() {");
@@ -1995,6 +2040,8 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-wrap-menu-list button { padding: 7px 10px; border: 0; border-radius: 5px; background: none; color: #233423; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }");
                 out.println("  .fa-wrap-menu-list button:hover { background: #edf5ea; }");
                 out.println("  .fa-wrap-menu-list .fa-wrap-danger { color: #8b2020; }");
+                out.println("  .fa-wrap-notnow { display: flex; flex-direction: column; margin: 0 0 4px 10px; padding-left: 6px; border-left: 2px solid #c8d4c4; }");
+                out.println("  .fa-wrap-notnow[hidden] { display: none; }");
                 out.println("  .fa-wrap-status { color: #7a5a1a; font-size: 13px; }");
                 out.println("  .fa-wrap-hint { margin-top: 8px; color: #5b6b58; font-size: 12.5px; }");
                 out.println("  .fa-wrap-hint b { color: #293829; }");

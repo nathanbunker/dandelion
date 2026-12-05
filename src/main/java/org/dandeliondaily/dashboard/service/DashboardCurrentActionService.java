@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.dandeliondaily.shared.service.ActionCompletionService;
+import org.dandeliondaily.shared.service.ActionNotNowService;
+import org.dandeliondaily.shared.service.SharedActionSiblings;
 import org.hibernate.Query;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
@@ -29,6 +31,7 @@ public class DashboardCurrentActionService {
 
     private final ActionSentenceImportService actionSentenceImportService = new ActionSentenceImportService();
     private final ActionCompletionService actionCompletionService = new ActionCompletionService();
+    private final ActionNotNowService actionNotNowService = new ActionNotNowService();
 
     private static final String PARAM_ACTION = "action";
     private static final String ACTION_WORK_NEXT = "WorkNext";
@@ -41,11 +44,15 @@ public class DashboardCurrentActionService {
     /** "1": after saving progress, keep the same action current instead of moving on. */
     private static final String PARAM_STAY = "stay";
     private static final String PARAM_COMPLETING_ACTION_NEXT_ID = "completingActionNextId";
+    /** Not now: the choice (ActionNotNowService.Choice) and, for DAY, the day (yyyy-MM-dd). */
+    private static final String PARAM_NOT_NOW = "notNow";
+    private static final String PARAM_NOT_NOW_DATE = "notNowDate";
 
     private static final String WORK_STATUS_IN_PROGRESS = "IN_PROGRESS";
     private static final String WORK_STATUS_COMPLETE = "COMPLETE";
     private static final String WORK_STATUS_DELETE = "DELETE";
     private static final String WORK_STATUS_BLOCKED = "BLOCKED";
+    private static final String WORK_STATUS_NOT_NOW = "NOT_NOW";
 
     private static final int BUCKET_START_OF_WORK_DAY = DashboardActionOrdering.BUCKET_START_OF_WORK_DAY;
     private static final int BUCKET_OVERDUE = DashboardActionOrdering.BUCKET_OVERDUE;
@@ -266,6 +273,24 @@ public class DashboardCurrentActionService {
             return;
         }
 
+        // Not now goes first: it checks the choice, and nothing else is saved when it does not apply.
+        String notNowHistory = null;
+        List<ActionNext> notNowTwins = Collections.emptyList();
+        if (WORK_STATUS_NOT_NOW.equals(workStatus)) {
+            Transaction notNowTrans = dataSession.beginTransaction();
+            try {
+                notNowHistory = actionNotNowService.apply(dataSession, webUser, actionToWork,
+                        ActionNotNowService.Choice.parse(appReq.getRequest().getParameter(PARAM_NOT_NOW)),
+                        parseIsoDate(appReq.getRequest().getParameter(PARAM_NOT_NOW_DATE)));
+                notNowTrans.commit();
+            } catch (IllegalArgumentException iae) {
+                notNowTrans.rollback();
+                appReq.addErrorMessage(iae.getMessage());
+                return;
+            }
+            notNowTwins = SharedActionSiblings.resolve(dataSession, actionToWork);
+        }
+
         ActionNext followUpAction = null;
         if (hasFollowUp) {
             try {
@@ -291,6 +316,10 @@ public class DashboardCurrentActionService {
         } else if (WORK_STATUS_IN_PROGRESS.equals(workStatus)) {
             saveStandaloneActionTaken(appReq, actionToWork, actionTakenText, outcomeNote);
             appReq.addInfoMessage("Progress saved.");
+        } else if (WORK_STATUS_NOT_NOW.equals(workStatus)) {
+            // What was typed is kept as progress, then the one-line Not now entry.
+            saveStandaloneActionTaken(appReq, actionToWork, actionTakenText, outcomeNote);
+            saveStandaloneActionTaken(appReq, actionToWork, notNowHistory, null);
         }
 
         rationalizeCompletionOrderForCurrentDate(webUser, dataSession);
@@ -308,8 +337,33 @@ public class DashboardCurrentActionService {
         } else if (WORK_STATUS_IN_PROGRESS.equals(workStatus)) {
             ActionNext nextInOrder = selectNextAfterCurrentInList(webUser, dataSession, actionToWorkId);
             nextCompletingAction = nextInOrder == null ? actionToWork : nextInOrder;
+        } else if (WORK_STATUS_NOT_NOW.equals(workStatus)) {
+            // Moves on as Done does, past the action and its twins (Later today keeps them on the list).
+            List<ActionNext> candidates = buildOrderedCycleList(webUser, dataSession);
+            candidates.removeIf(ActionNext::isConcurrent);
+            for (ActionNext twin : notNowTwins) {
+                candidates.removeIf(pa -> pa.getActionNextId() == twin.getActionNextId());
+            }
+            nextCompletingAction = candidates.isEmpty() ? null : candidates.get(0);
         } else {
             nextCompletingAction = selectNextActionForWorkFlow(webUser, dataSession, actionToWorkId);
+        }
+
+        if (WORK_STATUS_NOT_NOW.equals(workStatus)) {
+            // A running timer moves with the page, so the put-off action collects no more time.
+            final TimeTracker timeTracker = appReq.getTimeTracker();
+            syncTimerWithCurrentAction(timeTracker != null && timeTracker.isRunningClock(), nextCompletingAction,
+                    new TimerHandoff() {
+                        @Override
+                        public void start(ActionNext action) {
+                            timeTracker.startClock(action.getProject(), action, dataSession);
+                        }
+
+                        @Override
+                        public void stop() {
+                            timeTracker.stopClock(dataSession);
+                        }
+                    });
         }
 
         appReq.setCompletingAction(nextCompletingAction);
@@ -323,6 +377,8 @@ public class DashboardCurrentActionService {
             appReq.addInfoMessage("Action cancelled.");
         } else if (WORK_STATUS_BLOCKED.equals(workStatus)) {
             appReq.addInfoMessage("Action blocked and follow-up saved.");
+        } else if (WORK_STATUS_NOT_NOW.equals(workStatus)) {
+            appReq.addInfoMessage(notNowHistory + ".");
         } else if (WORK_STATUS_IN_PROGRESS.equals(workStatus) && followUpAction != null) {
             appReq.addInfoMessage("Progress saved and next action created.");
         }
@@ -712,6 +768,25 @@ public class DashboardCurrentActionService {
         if ("BLOCKED".equals(upper)) {
             return WORK_STATUS_BLOCKED;
         }
+        if ("NOT_NOW".equals(upper) || "NOTNOW".equals(upper)) {
+            return WORK_STATUS_NOT_NOW;
+        }
         return upper;
+    }
+
+    private static LocalDate parseIsoDate(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** The Not now choices for the current action, for the Focused page's wrap-up menu. */
+    public List<ActionNotNowService.Option> notNowOptions(WebUser webUser, Session dataSession, ActionNext action) {
+        return actionNotNowService.options(dataSession, webUser, action);
     }
 }

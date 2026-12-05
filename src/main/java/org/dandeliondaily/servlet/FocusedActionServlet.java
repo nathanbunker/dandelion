@@ -690,7 +690,8 @@ public class FocusedActionServlet extends ClientServlet {
         List<FocusActionPickerRenderer.Row> remaining = new ArrayList<FocusActionPickerRenderer.Row>(allRows);
         return new FocusedActionPageRenderer.UpNextData(groups, nextItem, nextIndex + 1, queueRows.size(),
                 currentIndex >= 0, upcoming).withRemaining(remaining).withAfterDone(firstOtherThan(queueRows, currentId))
-                .withQueueFilter(queueFilter, hiddenCount);
+                .withQueueFilter(queueFilter, hiddenCount)
+                .withNotNowOptions(dashboardCurrentActionService.notNowOptions(webUser, dataSession, currentAction));
     }
 
     private static FocusActionPickerRenderer.Row firstOtherThan(List<FocusActionPickerRenderer.Row> rows, int actionNextId) {

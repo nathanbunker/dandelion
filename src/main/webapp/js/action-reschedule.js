@@ -5,6 +5,10 @@
  *   ActionReschedule.configure({ endpoint: 'DandelionDashboardServlet',
  *                                onRescheduled: function (data, actionNextId) { ... } });
  *   ActionReschedule.open(actionNextId);
+ *   ActionReschedule.open(actionNextId, { onPick: function (iso) { ... } });
+ *
+ * With onPick the box only chooses the day: it closes and hands the day (yyyy-MM-dd) to onPick
+ * instead of moving the action itself (the Focused page's Not now moves it).
  */
 (function () {
   'use strict';
@@ -15,7 +19,7 @@
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   var settings = { endpoint: 'DandelionDashboardServlet', onRescheduled: null };
-  var state = { id: 0, current: '', weekOffset: 0, busy: false, loadSeq: 0 };
+  var state = { id: 0, current: '', weekOffset: 0, busy: false, loadSeq: 0, onPick: null };
 
   function el(id) { return document.getElementById(id); }
 
@@ -111,11 +115,12 @@
     markCurrent();
   }
 
-  function open(actionNextId) {
+  function open(actionNextId, options) {
     var id = parseInt(actionNextId, 10);
     var overlay = el('arOverlay');
     if (!id || !overlay) { return; }
     state.id = id;
+    state.onPick = options && typeof options.onPick === 'function' ? options.onPick : null;
     state.current = '';
     state.weekOffset = 0;
     setBusy(false);
@@ -142,6 +147,7 @@
     if (overlay) { overlay.hidden = true; }
     document.body.classList.remove('ar-open');
     state.id = 0;
+    state.onPick = null;
     state.loadSeq++;
   }
 
@@ -153,6 +159,7 @@
     if (!day) { showError('Pick a date.'); return; }
     if (day < today()) { showError('Pick today or a later date.'); return; }
     if (iso === state.current) { close(); return; }
+    if (state.onPick) { var onPick = state.onPick; close(); onPick(iso); return; }
     var id = state.id;
     setBusy(true);
     showError('');
