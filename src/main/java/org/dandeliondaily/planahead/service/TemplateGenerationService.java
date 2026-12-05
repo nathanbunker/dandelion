@@ -357,8 +357,7 @@ public class TemplateGenerationService {
         }
 
         if (template.isBillable() && SchedulePatternEvaluator.hasWorkingDayToken(pattern)) {
-            counts.moved += moveOffNonWorkingDays(session, template, type, today, reconciliationEnd,
-                    scheduledDates, workdayCalendar);
+            moveOffNonWorkingDays(session, template, type, pattern, today, workdayCalendar, counts);
         }
 
         // A carried instance can legitimately be off-pattern. Only an explicit
@@ -519,48 +518,72 @@ public class TemplateGenerationService {
     }
 
     /**
-     * For a template on a working-day rule: an open instance whose day has stopped being a working
-     * day (the person marked it off after it was generated) moves to the rule's new day in the same
-     * week or month, instead of a second instance being made there.
+     * For a template on a working-day rule, an open instance never belongs on a day off: the rule
+     * always picks a working day. Such an instance (its day was marked off after it was generated,
+     * or it was carried there) moves to the rule's free date in the same week or month; when that
+     * period has no free rule date (a week off, or the date already has an instance) it is
+     * cancelled. Looks at every future open instance, not only the advance window, because a
+     * carried instance can sit beyond it.
      */
     @SuppressWarnings("unchecked")
-    int moveOffNonWorkingDays(Session session, ActionNext template, TemplateType type, LocalDate today,
-            LocalDate windowEnd, Set<LocalDate> scheduledDates, TemplateWorkdayCalendar workdayCalendar) {
+    void moveOffNonWorkingDays(Session session, ActionNext template, TemplateType type, String pattern,
+            LocalDate today, TemplateWorkdayCalendar workdayCalendar, TemplateSyncCounts counts) {
+        LocalDate searchEnd = today.plusDays(CARRY_SEARCH_DAYS);
         Query query = session.createQuery(
                 "from ActionNext an where an.workspaceId = :workspaceId "
                         + "and (an.contactId = :contactId or an.nextContactId = :contactId) "
                         + "and an.templateActionNextId = :templateId "
                         + "and an.nextActionDate is not null and an.nextActionDate >= :today "
-                        + "and an.nextActionDate <= :windowEnd "
-                        + "and an.nextActionStatusString = :ready");
+                        + "and an.nextActionDate <= :searchEnd "
+                        + "and an.nextActionStatusString = :ready "
+                        + "order by an.nextActionDate, an.actionNextId");
         query.setParameter("workspaceId", workspaceId(template));
         query.setParameter("contactId", contactId(template));
         query.setParameter("templateId", template.getActionNextId());
         query.setParameter("today", toUtcDate(today));
-        query.setParameter("windowEnd", toUtcDate(windowEnd));
+        query.setParameter("searchEnd", toUtcDate(searchEnd));
         query.setParameter("ready", STATUS_READY);
         List<ActionNext> instances = query.list();
         Set<LocalDate> occupied = loadExistingInstanceDates(session, template.getActionNextId(),
-                workspaceId(template), contactId(template), today, windowEnd);
-        int moved = 0;
+                workspaceId(template), contactId(template), today, searchEnd);
         for (ActionNext instance : instances) {
             LocalDate date = toLocalDate(instance.getNextActionDate());
-            if (scheduledDates.contains(date) || workdayCalendar.isEligible(true, date)) {
+            if (workdayCalendar.isEligible(true, date)) {
                 continue;
             }
-            LocalDate target = findMoveTarget(type, date, today, scheduledDates, occupied);
-            if (target == null) {
-                continue;
+            Set<LocalDate> periodDates = new HashSet<LocalDate>(patternEvaluator.matchingDates(type, pattern,
+                    periodStart(type, date), periodEnd(type, date), d -> workdayCalendar.isEligible(true, d)));
+            LocalDate target = findMoveTarget(type, date, today, periodDates, occupied);
+            if (target != null) {
+                LOGGER.fine("[TemplateGeneration] Move template=" + template.getActionNextId()
+                        + " instance=" + instance.getActionNextId() + " from=" + date + " to=" + target);
+                instance.setNextActionDate(toUtcDate(target));
+                occupied.add(target);
+                counts.moved++;
+            } else {
+                boolean isToday = date.equals(today);
+                if (shouldPreserveBilledToday(isToday,
+                        isToday && hasBillEntries(session, instance.getActionNextId()))) {
+                    continue;
+                }
+                LOGGER.fine("[TemplateGeneration] Cancel template=" + template.getActionNextId()
+                        + " instance=" + instance.getActionNextId() + " on day off " + date);
+                instance.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
+                counts.cancelled++;
             }
-            LOGGER.fine("[TemplateGeneration] Move template=" + template.getActionNextId()
-                    + " instance=" + instance.getActionNextId() + " from=" + date + " to=" + target);
-            instance.setNextActionDate(toUtcDate(target));
             instance.setNextChangeDate(new Date());
             session.update(instance);
-            occupied.add(target);
-            moved++;
         }
-        return moved;
+    }
+
+    static LocalDate periodStart(TemplateType type, LocalDate date) {
+        return type == TemplateType.MONTHLY ? date.withDayOfMonth(1)
+                : date.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+    }
+
+    static LocalDate periodEnd(TemplateType type, LocalDate date) {
+        return type == TemplateType.MONTHLY ? date.withDayOfMonth(date.lengthOfMonth())
+                : periodStart(type, date).plusDays(6);
     }
 
     /** The free scheduled date nearest {@code date} in the same week (weekly) or month (monthly). */

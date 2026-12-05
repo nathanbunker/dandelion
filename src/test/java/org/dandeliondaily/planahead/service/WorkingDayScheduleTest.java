@@ -199,6 +199,14 @@ public class WorkingDayScheduleTest {
                 dec(18), dec(1), scheduled, new HashSet<LocalDate>(Collections.singletonList(dec(7)))));
     }
 
+    @Test
+    public void periods_weekRunsMondayToSunday_monthIsCalendarMonth() {
+        Assert.assertEquals(dec(28), TemplateGenerationService.periodStart(TemplateType.WEEKLY, dec(31)));
+        Assert.assertEquals(LocalDate.of(2027, 1, 3), TemplateGenerationService.periodEnd(TemplateType.WEEKLY, dec(31)));
+        Assert.assertEquals(dec(1), TemplateGenerationService.periodStart(TemplateType.MONTHLY, dec(18)));
+        Assert.assertEquals(dec(31), TemplateGenerationService.periodEnd(TemplateType.MONTHLY, dec(18)));
+    }
+
     // ---- Validation ----
 
     @Test

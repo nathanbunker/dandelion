@@ -140,9 +140,11 @@ with minutes; a day with no availability row is a working day Monday to Friday. 
 no matching working day gets no instance. The resolved date is always a working day, so
 `missed_action_behavior` only matters for instances left incomplete.
 
-If a day stops being a working day after its instance was generated, the next generation run moves
-that open instance to the rule's new date in the same week or month rather than creating a second
-one. Personal templates cannot use these rules (they don't follow work availability).
+An open instance on a day off never fits a working-day rule. Each generation run (any future date,
+not only the advance window) moves such an instance to the rule's free date in the same week or
+month (e.g. Friday marked off after generation: it moves to Thursday). If that period has no free
+rule date (a week off, or the date already has an instance) the instance is cancelled, except
+today's when time was billed to it. Personal templates cannot use these rules (they don't follow work availability).
 
 ---
 
