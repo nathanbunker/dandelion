@@ -3,7 +3,7 @@
   <groupId>org.immunizationsoftware.pt</groupId>
   <artifactId>dandelion</artifactId>
   <packaging>war</packaging>
-  <version>5.29.2</version>
+  <version>5.29.3</version>
   <!-- TODO project name -->
   <name>Dandelion</name>
   <description></description>

@@ -338,7 +338,7 @@ public class FocusedActionPageRenderer {
 
                 out.println("<div class=\"fa-page fa-timeline\">");
                 out.println("  <div class=\"fa-topbar\">");
-                renderSwitchBar(out, switchSlots, runningClock);
+                renderSwitchBar(out, switchSlots, runningClock, action == null || action.isBillable());
                 searchRenderer.renderButton(out);
                 quickCaptureRenderer.render(out, new QuickCaptureRenderer.Config("FocusedActionServlet")
                                 .sentenceValue(quickCaptureSentenceValue)
@@ -438,10 +438,14 @@ public class FocusedActionPageRenderer {
 
                 out.println("    <section class=\"fa-right\">");
                 out.println("      <div class=\"fa-clock-wrap\">");
-                out.println("        <div class=\"fa-status-left-layer\" id=\"fa-status-left\">Actual<br>"
+                // Personal (non-billable) actions run "off the clock": the time is kept but never billed,
+                // and any estimate is ignored, so the clock never shows an estimate or red.
+                boolean billable = action.isBillable();
+                out.println("        <div class=\"fa-status-left-layer\" id=\"fa-status-left\">"
+                                + (billable || !runningClock ? "Actual" : "Off the clock") + "<br>"
                                 + formatMinutes(spentMinutes) + "</div>");
-                out.println("        <div class=\"fa-status-right-layer\" id=\"fa-status-right\">Estimated<br>"
-                                + formatMinutes(estimateMinutes) + "</div>");
+                out.println("        <div class=\"fa-status-right-layer\" id=\"fa-status-right\">"
+                                + (billable ? "Estimated<br>" + formatMinutes(estimateMinutes) : "") + "</div>");
                 out.println(
                                 "        <svg id=\"fa-clock\" class=\"fa-clock\" viewBox=\"0 0 760 760\" role=\"img\" aria-label=\"One-hour focus clock\"></svg>");
                 out.println("        <div id=\"fa-dandelion-btn\" class=\"fa-dandelion-btn\"><img src=\"dandelion-button.png\" alt=\"Dandelion\" /></div>");
@@ -480,6 +484,7 @@ public class FocusedActionPageRenderer {
                 out.println("    dayRemainingMinutes: " + Math.max(0, dayRemainingMinutes) + ",");
                 out.println("    dayUnestimatedCount: " + Math.max(0, dayUnestimatedCount) + ",");
                 out.println("    runningClock: " + (runningClock ? "true" : "false") + ",");
+                out.println("    billable: " + (billable ? "true" : "false") + ",");
                 out.println("    nowMinute: " + Math.max(0, Math.min(59, nowMinute)) + ",");
                 out.println("    serverNowEpochMs: " + meetings.getServerNowEpochMs() + ",");
                 out.println("    meetingChime: \"" + escapeJs(meetings.getChime()) + "\"");
@@ -628,7 +633,11 @@ public class FocusedActionPageRenderer {
                 out.println("    while (svg.firstChild) { svg.removeChild(svg.firstChild); }");
                 out.println("    var cx = 380; var cy = 380; var radius = 300;");
                 out.println("    var running = !!faState.runningClock;");
-                out.println("    var palette = running ? {");
+                out.println("    var personal = !faState.billable;");
+                out.println("    var palette = running && personal ? {");
+                out.println(
+                                "      background: '#fcfafd', spent: '#e4d4ee', remaining: '#e4d4ee', overrun: '#e4d4ee', ring: '#4a3459', minorTick: '#b5a3c2', majorTick: '#6e5482', label: '#4a3459', hand: '#4a3459' }");
+                out.println("      : running ? {");
                 out.println(
                                 "      background: '#ffffff', spent: '#d9f0d2', remaining: '#2f8c2f', overrun: '#cb2c1f', ring: '#2e342e', minorTick: '#9ba59a', majorTick: '#4d5a4d', label: '#2d3a2d', hand: '#2e342e' }");
                 out.println(
@@ -637,8 +646,8 @@ public class FocusedActionPageRenderer {
                 out.println("    var nowMinute = faNormalizeMinute(faState.nowMinute || 0);");
                 out.println("    var spent = Math.max(0, Math.min(60, faState.spentMinutes || 0));");
                 out.println("    var estimate = Math.max(0, faState.estimateMinutes || 0);");
-                out.println("    var remaining = Math.max(0, estimate - (faState.spentMinutes || 0));");
-                out.println("    var overrun = Math.max(0, (faState.spentMinutes || 0) - estimate);");
+                out.println("    var remaining = personal ? 0 : Math.max(0, estimate - (faState.spentMinutes || 0));");
+                out.println("    var overrun = personal ? 0 : Math.max(0, (faState.spentMinutes || 0) - estimate);");
                 out.println("    faAddSector(svg, cx, cy, radius - 6, nowMinute - spent, spent, palette.spent);");
                 out.println("    faAddSector(svg, cx, cy, radius - 6, nowMinute, Math.min(60, remaining), palette.remaining);");
                 out.println(
@@ -978,7 +987,11 @@ public class FocusedActionPageRenderer {
                 out.println("    var spent = Math.max(0, faState.spentMinutes || 0);");
                 out.println("    var estimate = Math.max(0, faState.estimateMinutes || 0);");
                 out.println("    var overrun = Math.max(0, spent - estimate);");
-                out.println("    if (statusLeftEl && statusRightEl) {");
+                out.println("    if (statusLeftEl && statusRightEl && !faState.billable) {");
+                out.println("      statusLeftEl.innerHTML = (faState.runningClock ? 'Off the clock' : 'Actual') + '<br>' + faFormatMinutes(spent);");
+                out.println("      statusLeftEl.style.color = faState.runningClock ? '#5e3f78' : '#263226';");
+                out.println("      statusRightEl.innerHTML = '';");
+                out.println("    } else if (statusLeftEl && statusRightEl) {");
                 out.println("      if (overrun > 0) {");
                 out.println("        statusLeftEl.innerHTML = 'Over<br>' + faFormatMinutes(overrun);");
                 out.println("        statusLeftEl.style.color = '#cb2c1f';");
@@ -1429,7 +1442,8 @@ public class FocusedActionPageRenderer {
          * Fixed-position tiles for the actions being juggled. Clicking a tile, or pressing Alt+1..4,
          * switches to it and moves a running clock along with it.
          */
-        private void renderSwitchBar(PrintWriter out, List<SwitchSlot> switchSlots, boolean runningClock) {
+        private void renderSwitchBar(PrintWriter out, List<SwitchSlot> switchSlots, boolean runningClock,
+                        boolean currentBillable) {
                 out.println("  <nav class=\"fa-switch-bar\" aria-label=\"Switch action\">");
                 int position = 0;
                 for (SwitchSlot slot : switchSlots) {
@@ -1443,6 +1457,7 @@ public class FocusedActionPageRenderer {
                         String classes = "fa-switch-tile"
                                         + (slot.isCurrent() ? " fa-switch-current" : "")
                                         + (slot.isCurrent() && runningClock ? " fa-switch-running" : "")
+                                        + (slot.isCurrent() && !currentBillable ? " fa-switch-personal" : "")
                                         + (slot.isCompleted() ? " fa-switch-done" : "")
                                         + (slot.getProjectIcon().length() > 0 ? " fa-switch-has-icon" : "");
                         String title = (slot.isCurrent() ? "Current action" : "Alt+" + position + " to switch")
@@ -1820,6 +1835,7 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-switch-current { border: 2px solid #2a6f2a; background: #e6f1df; padding: 5px 9px 5px 35px; }");
                 out.println("  .fa-switch-current .fa-switch-key { background: #2f8c2f; border-color: #2a6f2a; color: #fff; left: 8px; }");
                 out.println("  .fa-switch-running .fa-switch-meta::before { content: '\\25CF  timing \\00B7  '; color: #2f8c2f; font-weight: 700; }");
+                out.println("  .fa-switch-running.fa-switch-personal .fa-switch-meta::before { content: '\\25CF  off the clock \\00B7  '; color: #6e4a8c; }");
                 out.println("  .fa-switch-done .fa-switch-desc { color: #5e6b5c; }");
                 out.println("  .fa-switch-empty { border-style: dashed; background: transparent; box-shadow: none; }");
                 out.println("  .fa-switch-empty .fa-switch-desc { color: #9aa79a; font-weight: 400; font-size: 13px; }");
