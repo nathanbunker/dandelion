@@ -362,7 +362,23 @@ public class TemplateGenerationService {
 
         // A carried instance can legitimately be off-pattern. Only an explicit
         // template edit should invalidate those dates.
-        if (templateEdited || !"CARRY_FORWARD".equals(missedActionBehavior)) {
+        if (templateEdited) {
+            // An edit checks every future open instance, not only the advance window: a carried
+            // instance can sit beyond it. Dates the new schedule names out there are kept.
+            LocalDate editEnd = today.plusDays(CARRY_SEARCH_DAYS);
+            Set<LocalDate> eligible = new HashSet<LocalDate>(scheduledDates);
+            if (editEnd.isAfter(reconciliationEnd)) {
+                List<LocalDate> farDates = template.isBillable()
+                        ? patternEvaluator.matchingDates(type, pattern, recurrenceStart, editEnd,
+                                d -> workdayCalendar.isEligible(true, d))
+                        : patternEvaluator.matchingDates(type, pattern, recurrenceStart, editEnd);
+                eligible.addAll(resolveScheduledDates(farDates, workdayCalendar, template.isBillable(),
+                        missedActionBehavior, today, editEnd.plusDays(CARRY_SEARCH_DAYS)));
+            }
+            counts.cancelled += cancelIneligibleReadyInstances(session, template.getActionNextId(),
+                    workspaceId(template), contactId(template), today,
+                    editEnd.isAfter(reconciliationEnd) ? editEnd : reconciliationEnd, eligible);
+        } else if (!"CARRY_FORWARD".equals(missedActionBehavior)) {
             counts.cancelled += cancelIneligibleReadyInstances(session, template.getActionNextId(),
                     workspaceId(template), contactId(template), today, reconciliationEnd, scheduledDates);
         }
