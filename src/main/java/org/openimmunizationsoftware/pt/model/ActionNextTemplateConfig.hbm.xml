@@ -25,6 +25,9 @@
     <property name="scheduleDaysOfYear" type="string">
       <column name="schedule_days_of_year" length="400" />
     </property>
+    <property name="scheduleIntervalDays" type="java.lang.Integer">
+      <column name="schedule_interval_days" />
+    </property>
     <property name="lastGeneratedDate" type="date">
       <column name="last_generated_date" />
     </property>

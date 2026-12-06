@@ -14,6 +14,7 @@ public class ActionNextTemplateConfig implements Serializable {
     private String scheduleDaysOfMonth;
     private String scheduleDaysOfQuarter;
     private String scheduleDaysOfYear;
+    private Integer scheduleIntervalDays;
     private Date lastGeneratedDate;
 
     public int getActionNextId() {
@@ -70,6 +71,15 @@ public class ActionNextTemplateConfig implements Serializable {
 
     public void setScheduleDaysOfYear(String scheduleDaysOfYear) {
         this.scheduleDaysOfYear = scheduleDaysOfYear;
+    }
+
+    /** Days (personal) or working days (work) between occurrences of an Interval template. */
+    public Integer getScheduleIntervalDays() {
+        return scheduleIntervalDays;
+    }
+
+    public void setScheduleIntervalDays(Integer scheduleIntervalDays) {
+        this.scheduleIntervalDays = scheduleIntervalDays;
     }
 
     public Date getLastGeneratedDate() {

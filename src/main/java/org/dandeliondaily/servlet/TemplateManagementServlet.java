@@ -267,6 +267,9 @@ public class TemplateManagementServlet extends ClientServlet {
                         int editTimeEst = t.getNextTimeEstimate() != null ? t.getNextTimeEstimate().intValue() : 0;
                         String editTimeSlot = t.getTimeSlot() != null ? t.getTimeSlot().getId() : "";
                         String editTmplType = t.getTemplateType() != null ? t.getTemplateType().getId() : "D";
+                        String schedInterval = config != null && config.getScheduleIntervalDays() != null
+                                        ? String.valueOf(config.getScheduleIntervalDays())
+                                        : "";
 
                         // Main clickable row
                         out.println("<tr class='tmpl-row' id='tmplRow_" + id + "' onclick='tmplToggleEdit(" + id
@@ -277,10 +280,12 @@ public class TemplateManagementServlet extends ClientServlet {
                         String projectName = t.getProject() != null ? getProjectDisplayName(session, t.getProject())
                                         : "";
                         out.println("<td>" + esc(projectName) + "</td>");
-                        String schedule = config != null ? summarizeSchedule(t.getTemplateType(), config) : "";
+                        String schedule = config != null ? summarizeSchedule(t.getTemplateType(), config, personalMode)
+                                        : "";
                         out.println("<td>" + esc(schedule) + "</td>");
                         out.println("<td>" + (autoGenOn ? "Yes" : "No") + "</td>");
-                        out.println("<td>" + formatMissed(missedBehavior) + "</td>");
+                        out.println("<td>" + (t.getTemplateType() == TemplateType.INTERVAL ? "Stays open"
+                                        : formatMissed(missedBehavior)) + "</td>");
                         out.println("</tr>");
 
                         // Inline edit row — hidden until the row above is clicked
@@ -361,7 +366,8 @@ public class TemplateManagementServlet extends ClientServlet {
                                                 + tt.getLabel()
                                                 + "</option>");
                         }
-                        out.println("</select></div><div>");
+                        out.println("</select></div><div id='tmplMissedWrap_" + id + "'"
+                                        + ("I".equals(editTmplType) ? " style='display:none;'" : "") + ">");
                         out.println("<label>Missed Action</label>");
                         out.println("<select id='tmplMissed_" + id + "'>");
                         out.println("<option value='AUTO_CANCEL'" + sel(missedBehavior, "AUTO_CANCEL")
@@ -398,6 +404,13 @@ public class TemplateManagementServlet extends ClientServlet {
                         out.println("<label>Days of Quarter (e.g. 1,45,90)</label>");
                         out.println("<input type='text' id='tmplDoq_" + id + "' value='" + esc(schedDoq)
                                         + "' placeholder='1'>");
+                        out.println("</div>");
+                        out.println("<div id='tmplSchedI_" + id + "'"
+                                        + ("I".equals(editTmplType) ? "" : " style='display:none;'")
+                                        + ">");
+                        out.println("<label>" + intervalLabel(personalMode) + "</label>");
+                        out.println("<input type='number' min='1' max='365' id='tmplInt_" + id + "' value='"
+                                        + esc(schedInterval) + "' placeholder='4'>");
                         out.println("</div>");
                         out.println("<div id='tmplSchedY_" + id + "'"
                                         + ("Y".equals(editTmplType) ? "" : " style='display:none;'")
@@ -496,7 +509,7 @@ public class TemplateManagementServlet extends ClientServlet {
                 }
                 out.println("</select>");
                 out.println("</div>");
-                out.println("<div>");
+                out.println("<div id='tmplMissedWrapNew'>");
                 out.println("<label>Missed Action Behavior</label>");
                 out.println("<select id='tmplMissedActionBehavior' name='missedActionBehavior'>");
                 out.println("<option value='AUTO_CANCEL'>Auto Cancel</option>");
@@ -525,6 +538,11 @@ public class TemplateManagementServlet extends ClientServlet {
                 out.println("<div id='tmplScheduleQuarterly' style='display:none;'>");
                 out.println("<label>Days of Quarter (e.g. 1,45,90)</label>");
                 out.println("<input type='text' id='tmplScheduleDaysOfQuarter' name='scheduleDaysOfQuarter' placeholder='1'>");
+                out.println("</div>");
+
+                out.println("<div id='tmplScheduleInterval' style='display:none;'>");
+                out.println("<label>" + intervalLabel(personalMode) + "</label>");
+                out.println("<input type='number' min='1' max='365' id='tmplScheduleIntervalDays' name='scheduleIntervalDays' placeholder='4'>");
                 out.println("</div>");
 
                 out.println("<div id='tmplScheduleYearly' style='display:none;'>");
@@ -569,6 +587,8 @@ public class TemplateManagementServlet extends ClientServlet {
                 out.println("  document.getElementById('tmplScheduleMonthly').style.display = (t==='M') ? '' : 'none';");
                 out.println("  document.getElementById('tmplScheduleQuarterly').style.display = (t==='Q') ? '' : 'none';");
                 out.println("  document.getElementById('tmplScheduleYearly').style.display = (t==='Y') ? '' : 'none';");
+                out.println("  document.getElementById('tmplScheduleInterval').style.display = (t==='I') ? '' : 'none';");
+                out.println("  document.getElementById('tmplMissedWrapNew').style.display = (t==='I') ? 'none' : '';");
                 out.println("}");
                 out.println("tmplUpdateScheduleFields();");
 
@@ -601,6 +621,7 @@ public class TemplateManagementServlet extends ClientServlet {
                 out.println("  params.append('scheduleDaysOfMonth', tmplGetField('tmplScheduleDaysOfMonth'));");
                 out.println("  params.append('scheduleDaysOfQuarter', tmplGetField('tmplScheduleDaysOfQuarter'));");
                 out.println("  params.append('scheduleDaysOfYear', tmplGetField('tmplScheduleDaysOfYear'));");
+                out.println("  params.append('scheduleIntervalDays', tmplGetField('tmplScheduleIntervalDays'));");
                 out.println("  params.append('linkUrl', tmplGetField('tmplLinkUrl'));");
                 out.println("  tmplAppendAgent(params, 'New');");
                 out.println("  params.append('nextNote', tmplGetField('tmplNextNote'));");
@@ -679,10 +700,11 @@ public class TemplateManagementServlet extends ClientServlet {
 
                 out.println("function tmplUpdateSched(id) {");
                 out.println("  var t = document.getElementById('tmplTmplType_' + id).value;");
-                out.println("  ['W','M','Q','Y'].forEach(function(s) {");
+                out.println("  ['W','M','Q','Y','I'].forEach(function(s) {");
                 out.println("    var el = document.getElementById('tmplSched' + s + '_' + id);");
                 out.println("    if (el) el.style.display = (t === s) ? '' : 'none';");
                 out.println("  });");
+                out.println("  var mw = document.getElementById('tmplMissedWrap_' + id); if (mw) mw.style.display = (t === 'I') ? 'none' : '';");
                 out.println("}");
 
                 out.println("function tmplSave(id) {");
@@ -704,6 +726,8 @@ public class TemplateManagementServlet extends ClientServlet {
                                 "  var dq = document.getElementById('tmplDoq_' + id); params.append('scheduleDaysOfQuarter', dq ? dq.value : '');");
                 out.println(
                                 "  var dy = document.getElementById('tmplDoy_' + id); params.append('scheduleDaysOfYear', dy ? dy.value : '');");
+                out.println(
+                                "  var di = document.getElementById('tmplInt_' + id); params.append('scheduleIntervalDays', di ? di.value : '');");
                 out.println("  params.append('linkUrl', document.getElementById('tmplLink_' + id).value);");
                 out.println("  tmplAppendAgent(params, id);");
                 out.println("  params.append('nextNote', document.getElementById('tmplNote_' + id).value);");
@@ -808,7 +832,13 @@ public class TemplateManagementServlet extends ClientServlet {
                 return filtered;
         }
 
-        private String summarizeSchedule(TemplateType tt, ActionNextTemplateConfig config) {
+        private static String intervalLabel(boolean personalMode) {
+                return personalMode
+                                ? "Every how many days (counted from the day the last one was done or cancelled)"
+                                : "Every how many working days (counted from the day the last one was done or cancelled)";
+        }
+
+        private String summarizeSchedule(TemplateType tt, ActionNextTemplateConfig config, boolean personalMode) {
                 if (tt == null) {
                         return "";
                 }
@@ -823,6 +853,10 @@ public class TemplateManagementServlet extends ClientServlet {
                                                 : "any";
                         case YEARLY:
                                 return config.getScheduleDaysOfYear() != null ? config.getScheduleDaysOfYear() : "any";
+                        case INTERVAL:
+                                return config.getScheduleIntervalDays() == null ? ""
+                                                : "every " + config.getScheduleIntervalDays()
+                                                                + (personalMode ? " days" : " working days");
                         default:
                                 return "daily";
                 }

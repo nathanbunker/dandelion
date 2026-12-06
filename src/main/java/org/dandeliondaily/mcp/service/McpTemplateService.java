@@ -199,6 +199,9 @@ public class McpTemplateService {
         edit.scheduleDaysOfMonth = clearable(args, "scheduleDaysOfMonth");
         edit.scheduleDaysOfQuarter = clearable(args, "scheduleDaysOfQuarter");
         edit.scheduleDaysOfYear = clearable(args, "scheduleDaysOfYear");
+        if (args.hasNonNull("scheduleIntervalDays")) {
+            edit.scheduleIntervalDays = Integer.valueOf(intValue(args, "scheduleIntervalDays", 0));
+        }
         edit.linkUrl = clearable(args, "linkUrl");
         edit.notes = clearable(args, "notes");
         if (args.has("projectId")) {
@@ -317,6 +320,7 @@ public class McpTemplateService {
         map.put("scheduleDaysOfMonth", config == null ? null : config.getScheduleDaysOfMonth());
         map.put("scheduleDaysOfQuarter", config == null ? null : config.getScheduleDaysOfQuarter());
         map.put("scheduleDaysOfYear", config == null ? null : config.getScheduleDaysOfYear());
+        map.put("scheduleIntervalDays", config == null ? null : config.getScheduleIntervalDays());
         map.put("autoGenerate", Boolean.valueOf(config == null || config.isAutoGenerate()));
         map.put("missedActionBehavior", config == null || config.getMissedActionBehavior() == null
                 ? TemplateEditService.MISSED_AUTO_CANCEL : config.getMissedActionBehavior());
@@ -405,7 +409,7 @@ public class McpTemplateService {
             }
         }
         throw new McpToolException("invalid_arguments",
-                "templateType must be DAILY, WEEKLY, MONTHLY, QUARTERLY or YEARLY.");
+                "templateType must be DAILY, WEEKLY, MONTHLY, QUARTERLY, YEARLY or INTERVAL.");
     }
 
     private static int requireTemplateId(JsonNode args) {

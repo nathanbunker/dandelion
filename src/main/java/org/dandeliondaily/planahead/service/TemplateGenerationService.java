@@ -1,5 +1,6 @@
 package org.dandeliondaily.planahead.service;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collections;
@@ -7,6 +8,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -62,7 +64,7 @@ public class TemplateGenerationService {
         for (ActionNext template : templates) {
             try {
                 int created = generateForTemplate(session, template, today, windowEnd, workdayCalendar, false,
-                        new TemplateSyncCounts());
+                        false, new TemplateSyncCounts());
                 total += created;
                 LOGGER.fine("[TemplateGeneration] Template " + template.getActionNextId()
                         + " created=" + created);
@@ -202,7 +204,8 @@ public class TemplateGenerationService {
             if (config == null) {
                 continue;
             }
-            String behavior = config.getMissedActionBehavior();
+            String behavior = template.getTemplateType() == TemplateType.INTERVAL
+                    ? "CARRY_FORWARD" : config.getMissedActionBehavior();
             if ("AUTO_CANCEL".equals(behavior)) {
                 instance.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
                 instance.setNextChangeDate(new Date());
@@ -214,8 +217,11 @@ public class TemplateGenerationService {
                     continue;
                 }
                 Date carryDateValue = toUtcDate(carryDate);
-                boolean carryDateAlreadyHasInstance = dateHasActiveInstance(session,
-                        template.getActionNextId(), workspaceId, contactId, carryDateValue);
+                // An Interval template has one open occurrence; an occurrence done on that date
+                // earlier must not cancel the one that is still due.
+                boolean carryDateAlreadyHasInstance = template.getTemplateType() != TemplateType.INTERVAL
+                        && dateHasActiveInstance(session,
+                                template.getActionNextId(), workspaceId, contactId, carryDateValue);
                 if (carryDateAlreadyHasInstance) {
                     instance.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
                 } else {
@@ -266,12 +272,23 @@ public class TemplateGenerationService {
     }
 
     /**
+     * As {@link #syncAfterEdit(Session, ActionNext, int, int, LocalDate, int, String)}, moving an
+     * Interval template's open occurrence to its recomputed date (n days after the last one was
+     * closed). An Interval template always has its open occurrence moved on this overload.
+     */
+    public TemplateSyncCounts syncAfterEdit(Session session, ActionNext template,
+            int workspaceId, int contactId, LocalDate today, int advanceDays, String previousNotes) {
+        return syncAfterEdit(session, template, workspaceId, contactId, today, advanceDays, previousNotes, true);
+    }
+
+    /**
      * As {@link #syncAfterEdit(Session, ActionNext, int, int, LocalDate, int)}; with
      * {@code previousNotes} (the template's notes before the edit) new template notes also reach
      * future open instances that still carry the old ones.
      */
     public TemplateSyncCounts syncAfterEdit(Session session, ActionNext template,
-            int workspaceId, int contactId, LocalDate today, int advanceDays, String previousNotes) {
+            int workspaceId, int contactId, LocalDate today, int advanceDays, String previousNotes,
+            boolean intervalChanged) {
         TemplateSyncCounts counts = new TemplateSyncCounts();
         // Step 1 — propagate field changes and handle autoGenerate=N cancellation
         propagateTemplateEdit(session, template, workspaceId, contactId, today, previousNotes, counts);
@@ -294,7 +311,7 @@ public class TemplateGenerationService {
         TemplateWorkdayCalendar workdayCalendar = loadWorkdayCalendar(
                 session, contactId, today.minusDays(CARRY_SEARCH_DAYS),
                 windowEnd.plusDays(CARRY_SEARCH_DAYS));
-        generateForTemplate(session, template, today, windowEnd, workdayCalendar, true, counts);
+        generateForTemplate(session, template, today, windowEnd, workdayCalendar, true, intervalChanged, counts);
         return counts;
     }
 
@@ -318,7 +335,7 @@ public class TemplateGenerationService {
 
     private int generateForTemplate(Session session, ActionNext template,
             LocalDate today, LocalDate windowEnd, TemplateWorkdayCalendar workdayCalendar,
-            boolean templateEdited, TemplateSyncCounts counts) {
+            boolean templateEdited, boolean intervalChanged, TemplateSyncCounts counts) {
         int templateId = template.getActionNextId();
         ActionNextTemplateConfig config = (ActionNextTemplateConfig) session.get(
                 ActionNextTemplateConfig.class, template.getActionNextId());
@@ -334,6 +351,10 @@ public class TemplateGenerationService {
         if (type == null) {
             LOGGER.fine("[TemplateGeneration] Skip template=" + templateId + " reason=no_template_type");
             return 0;
+        }
+        if (type == TemplateType.INTERVAL) {
+            return generateInterval(session, template, config, today, workdayCalendar,
+                    resolveZone(session, contactId(template)), intervalChanged, counts);
         }
 
         String missedActionBehavior = n(config.getMissedActionBehavior());
@@ -684,6 +705,162 @@ public class TemplateGenerationService {
         instance.setRescheduleLocked(rescheduleLocked);
         instance.setNextChangeDate(new Date());
         copyAgentFields(template, instance);
+    }
+
+    // =========================================================================
+    // Interval templates (every n days from the last closed occurrence)
+    // =========================================================================
+
+    /**
+     * After an occurrence of an Interval template is completed or cancelled, schedules the next
+     * one right away (n days, or n working days for work, after the close date). Does nothing
+     * for other templates, a deleted template, or one with auto-generate off. Callers must wrap
+     * this in a Hibernate transaction.
+     */
+    public TemplateSyncCounts scheduleNextInterval(Session session, ActionNext template, LocalDate today,
+            ZoneId zone) {
+        TemplateSyncCounts counts = new TemplateSyncCounts();
+        if (template == null || template.getTemplateType() != TemplateType.INTERVAL
+                || STATUS_CANCELLED.equals(template.getNextActionStatusString())) {
+            return counts;
+        }
+        ActionNextTemplateConfig config = (ActionNextTemplateConfig) session.get(
+                ActionNextTemplateConfig.class, template.getActionNextId());
+        if (config == null || !config.isAutoGenerate()) {
+            return counts;
+        }
+        TemplateWorkdayCalendar workdayCalendar = loadWorkdayCalendar(session, contactId(template),
+                today.minusDays(CARRY_SEARCH_DAYS), today.plusDays(2 * CARRY_SEARCH_DAYS));
+        generateInterval(session, template, config, today, workdayCalendar, zone, false, counts);
+        return counts;
+    }
+
+    /**
+     * An Interval template keeps exactly one open occurrence. With none open, the next goes on
+     * {@link #nextIntervalDate}. With more than one (an undone completion, or a switch from
+     * another type) the earliest is kept and the others are cancelled. When the interval was
+     * just changed, the open occurrence moves to its recomputed date; otherwise it stays where it
+     * is (a hand move is kept; overdue ones are carried to today by missed-action behavior).
+     */
+    @SuppressWarnings("unchecked")
+    int generateInterval(Session session, ActionNext template, ActionNextTemplateConfig config,
+            LocalDate today, TemplateWorkdayCalendar workdayCalendar, ZoneId zone,
+            boolean intervalChanged, TemplateSyncCounts counts) {
+        Integer days = config.getScheduleIntervalDays();
+        if (days == null || days.intValue() < 1) {
+            LOGGER.fine("[TemplateGeneration] Skip template=" + template.getActionNextId() + " reason=no_interval");
+            return 0;
+        }
+        boolean billable = template.isBillable();
+        Query query = session.createQuery(
+                "from ActionNext an where an.workspaceId = :workspaceId "
+                        + "and (an.contactId = :contactId or an.nextContactId = :contactId) "
+                        + "and an.templateActionNextId = :templateId "
+                        + "and an.nextActionDate is not null "
+                        + "and an.nextActionStatusString = :ready "
+                        + "order by an.nextActionDate, an.actionNextId");
+        query.setParameter("workspaceId", workspaceId(template));
+        query.setParameter("contactId", contactId(template));
+        query.setParameter("templateId", template.getActionNextId());
+        query.setParameter("ready", STATUS_READY);
+        List<ActionNext> open = query.list();
+
+        LocalDate anchor = loadIntervalAnchor(session, template, zone);
+        LocalDate target = nextIntervalDate(anchor, days.intValue(), billable,
+                d -> workdayCalendar.isEligible(billable, d), today);
+
+        if (open.isEmpty()) {
+            session.save(createInstance(template, target, false));
+            counts.created++;
+            LOGGER.fine("[TemplateGeneration] Interval template=" + template.getActionNextId()
+                    + " anchor=" + anchor + " every=" + days + " next=" + target);
+            config.setLastGeneratedDate(toUtcDate(target));
+            session.update(config);
+            return 1;
+        }
+
+        ActionNext keep = open.get(0);
+        for (int i = 1; i < open.size(); i++) {
+            ActionNext extra = open.get(i);
+            boolean isToday = toLocalDate(extra.getNextActionDate()).equals(today);
+            if (shouldPreserveBilledToday(isToday, isToday && hasBillEntries(session, extra.getActionNextId()))) {
+                continue;
+            }
+            extra.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
+            extra.setNextChangeDate(new Date());
+            session.update(extra);
+            counts.cancelled++;
+        }
+        if (intervalChanged) {
+            LocalDate current = toLocalDate(keep.getNextActionDate());
+            boolean isToday = current.equals(today);
+            if (!current.equals(target)
+                    && !shouldPreserveBilledToday(isToday, isToday && hasBillEntries(session, keep.getActionNextId()))) {
+                keep.setNextActionDate(toUtcDate(target));
+                keep.setRescheduleLocked(false);
+                keep.setNextChangeDate(new Date());
+                session.update(keep);
+                counts.moved++;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * The day the template's last occurrence was completed or cancelled (its change date, in the
+     * person's time zone), or null when none has been closed yet.
+     */
+    private LocalDate loadIntervalAnchor(Session session, ActionNext template, ZoneId zone) {
+        Query query = session.createQuery(
+                "select max(an.nextChangeDate) from ActionNext an where an.workspaceId = :workspaceId "
+                        + "and (an.contactId = :contactId or an.nextContactId = :contactId) "
+                        + "and an.templateActionNextId = :templateId "
+                        + "and (an.nextActionStatusString = :completed or an.nextActionStatusString = :cancelled)");
+        query.setParameter("workspaceId", workspaceId(template));
+        query.setParameter("contactId", contactId(template));
+        query.setParameter("templateId", template.getActionNextId());
+        query.setParameter("completed", ProjectNextActionStatus.COMPLETED.getId());
+        query.setParameter("cancelled", STATUS_CANCELLED);
+        Date closed = (Date) query.uniqueResult();
+        return closed == null ? null : Instant.ofEpochMilli(closed.getTime()).atZone(zone).toLocalDate();
+    }
+
+    /**
+     * When an Interval template's next occurrence is due: n days after {@code anchor} (personal),
+     * or the nth working day after it (work). With no anchor (nothing closed yet) it starts
+     * today. Never before today, and for work always on a working day.
+     */
+    static LocalDate nextIntervalDate(LocalDate anchor, int days, boolean billable,
+            Predicate<LocalDate> working, LocalDate today) {
+        LocalDate date;
+        if (anchor == null) {
+            date = today;
+        } else if (!billable) {
+            date = anchor.plusDays(days);
+        } else {
+            date = anchor;
+            int counted = 0;
+            for (int guard = 0; counted < days && guard < 4 * CARRY_SEARCH_DAYS; guard++) {
+                date = date.plusDays(1);
+                if (working.test(date)) {
+                    counted++;
+                }
+            }
+        }
+        if (date.isBefore(today)) {
+            date = today;
+        }
+        if (billable) {
+            for (int guard = 0; !working.test(date) && guard < CARRY_SEARCH_DAYS; guard++) {
+                date = date.plusDays(1);
+            }
+        }
+        return date;
+    }
+
+    private static ZoneId resolveZone(Session session, int contactId) {
+        return TemplateSchedulerListener.resolveUserTimezone(session,
+                TemplateSchedulerListener.resolveUsername(session, contactId)).toZoneId();
     }
 
     // =========================================================================

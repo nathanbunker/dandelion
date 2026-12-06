@@ -114,6 +114,48 @@ public class TemplateEditServiceTest {
     }
 
     @Test
+    public void anIntervalTemplateNeedsItsDaysAndAlwaysCarriesForward() {
+        ActionNext template = data.workTemplate(100);
+        template.setBillable(false);
+        ActionNextTemplateConfig config = data.config(100, "FRI", "AUTO_CANCEL");
+
+        TemplateEditService.Edit edit = new TemplateEditService.Edit();
+        edit.templateId = Integer.valueOf(100);
+        edit.templateType = TemplateType.INTERVAL;
+        assertRefused("invalid_arguments", "scheduleIntervalDays", edit);
+
+        edit.scheduleIntervalDays = Integer.valueOf(366);
+        assertRefused("invalid_arguments", "scheduleIntervalDays", edit);
+
+        edit.scheduleIntervalDays = Integer.valueOf(4);
+        TemplateEditService.Saved saved = service.save(data.session(), owner, edit);
+        Assert.assertEquals(TemplateType.INTERVAL, template.getTemplateType());
+        Assert.assertEquals(Integer.valueOf(4), config.getScheduleIntervalDays());
+        Assert.assertEquals("CARRY_FORWARD", config.getMissedActionBehavior());
+        Assert.assertTrue("switching to Interval places the open occurrence", saved.intervalChanged);
+
+        TemplateEditService.Edit rename = new TemplateEditService.Edit();
+        rename.templateId = Integer.valueOf(100);
+        rename.description = "Take the medication";
+        saved = service.save(data.session(), owner, rename);
+        Assert.assertEquals(Integer.valueOf(4), config.getScheduleIntervalDays());
+        Assert.assertFalse("an unrelated edit leaves a hand-moved occurrence alone", saved.intervalChanged);
+
+        TemplateEditService.Edit every5 = new TemplateEditService.Edit();
+        every5.templateId = Integer.valueOf(100);
+        every5.scheduleIntervalDays = Integer.valueOf(5);
+        saved = service.save(data.session(), owner, every5);
+        Assert.assertTrue(saved.intervalChanged);
+
+        TemplateEditService.Edit weekly = new TemplateEditService.Edit();
+        weekly.templateId = Integer.valueOf(100);
+        weekly.templateType = TemplateType.WEEKLY;
+        saved = service.save(data.session(), owner, weekly);
+        Assert.assertNull(config.getScheduleIntervalDays());
+        Assert.assertFalse(saved.intervalChanged);
+    }
+
+    @Test
     public void anUnreadableScheduleDayIsRefused() {
         data.workTemplate(100);
         data.config(100, "FRI", "AUTO_CANCEL");

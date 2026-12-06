@@ -753,6 +753,9 @@ public class ScheduleSchoolServlet extends ClientServlet {
             out.println("      <select name=\"" + TEMPLATE_TYPE + id + "\" "
                     + "onchange=\"updateSchedFields" + id + "(this)\">");
             for (TemplateType tt : TemplateType.values()) {
+                if (tt == TemplateType.INTERVAL && currentType != TemplateType.INTERVAL) {
+                    continue; // school templates follow the calendar
+                }
                 boolean selected = tt == currentType;
                 out.println("        <option value=\"" + tt.getId() + "\""
                         + (selected ? " selected" : "") + ">" + escapeHtml(tt.getLabel()) + "</option>");
@@ -877,6 +880,9 @@ public class ScheduleSchoolServlet extends ClientServlet {
         out.println("      <select name=\"" + TEMPLATE_TYPE + addFieldSuffix + "\" "
                 + "onchange=\"updateSchedFieldsAdd" + addFieldSuffix + "(this)\">");
         for (TemplateType tt : TemplateType.values()) {
+            if (tt == TemplateType.INTERVAL) {
+                continue; // school templates follow the calendar
+            }
             boolean selected = tt == TemplateType.DAILY;
             out.println("        <option value=\"" + tt.getId() + "\""
                     + (selected ? " selected" : "") + ">" + escapeHtml(tt.getLabel()) + "</option>");

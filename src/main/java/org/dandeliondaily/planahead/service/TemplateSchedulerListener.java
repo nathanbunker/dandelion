@@ -214,7 +214,7 @@ public class TemplateSchedulerListener implements ServletContextListener {
         }
     }
 
-    private String resolveUsername(Session session, int contactId) {
+    static String resolveUsername(Session session, int contactId) {
         Query query = session.createQuery(
                 "select wu.username from WebUser wu where wu.contactId = :contactId");
         query.setParameter("contactId", contactId);
@@ -223,7 +223,7 @@ public class TemplateSchedulerListener implements ServletContextListener {
         return username != null ? username : "";
     }
 
-    private TimeZone resolveUserTimezone(Session session, String username) {
+    static TimeZone resolveUserTimezone(Session session, String username) {
         if (username == null || username.isEmpty()) {
             return TimeZone.getTimeZone(ZoneId.of("America/Denver"));
         }

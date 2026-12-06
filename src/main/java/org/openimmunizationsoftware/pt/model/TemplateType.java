@@ -2,7 +2,9 @@ package org.openimmunizationsoftware.pt.model;
 
 public enum TemplateType {
     DAILY("D", "Daily"), WEEKLY("W", "Weekly"), MONTHLY("M", "Monthly"), 
-    QUARTERLY("Q", "Quarterly"), YEARLY("Y", "Yearly");
+    QUARTERLY("Q", "Quarterly"), YEARLY("Y", "Yearly"),
+    /** Every n days, counted from when the last occurrence was completed or cancelled. */
+    INTERVAL("I", "Every n days");
     TemplateType(String id, String label) {
         this.id = id;
         this.label = label;

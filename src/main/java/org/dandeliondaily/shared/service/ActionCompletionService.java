@@ -1,13 +1,18 @@
 package org.dandeliondaily.shared.service;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.dandeliondaily.dashboard.service.ActionRecoveryService;
 import org.dandeliondaily.dashboard.service.ActionSentenceImportService;
+import org.dandeliondaily.planahead.service.TemplateGenerationService;
 import org.hibernate.Query;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
@@ -24,6 +29,7 @@ import org.openimmunizationsoftware.pt.model.BillCode;
 import org.openimmunizationsoftware.pt.model.BillEntry;
 import org.openimmunizationsoftware.pt.model.Project;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
+import org.openimmunizationsoftware.pt.model.TemplateType;
 import org.openimmunizationsoftware.pt.model.WebUser;
 import org.openimmunizationsoftware.pt.servlet.ClientServlet;
 
@@ -32,6 +38,8 @@ import org.openimmunizationsoftware.pt.servlet.ClientServlet;
  * flow. Supports backdated completion with an optional time entry.
  */
 public class ActionCompletionService {
+
+    private static final Logger LOGGER = Logger.getLogger(ActionCompletionService.class.getName());
 
     public static final int MAX_DURATION_MINS = 12 * 60;
 
@@ -427,7 +435,36 @@ public class ActionCompletionService {
                 dataSession.save(billEntry);
             }
         }
+        if (nextActionStatus == ProjectNextActionStatus.COMPLETED
+                || nextActionStatus == ProjectNextActionStatus.CANCELLED) {
+            scheduleNextInterval(dataSession, webUser, actionSiblings);
+        }
         return unblockedAction;
+    }
+
+    /**
+     * An occurrence of an every-n-days template was just closed: its next occurrence is scheduled
+     * now, n days from today, rather than at the next hourly template run (which would also make
+     * it). A failure here never blocks the completion; the template run catches up.
+     */
+    private void scheduleNextInterval(Session dataSession, WebUser webUser, List<ActionNext> closed) {
+        for (ActionNext action : closed) {
+            Integer templateId = action.getTemplateActionNextId();
+            if (templateId == null || templateId.intValue() <= 0) {
+                continue;
+            }
+            try {
+                ActionNext template = (ActionNext) dataSession.get(ActionNext.class, templateId);
+                if (template == null || template.getTemplateType() != TemplateType.INTERVAL) {
+                    continue;
+                }
+                ZoneId zone = webUser.getTimeZone().toZoneId();
+                new TemplateGenerationService().scheduleNextInterval(dataSession, template, LocalDate.now(zone), zone);
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "[ActionCompletion] Could not schedule the next occurrence of template "
+                        + templateId, e);
+            }
+        }
     }
 
     /** Line endings normalized, trailing whitespace trimmed; blank becomes null. */

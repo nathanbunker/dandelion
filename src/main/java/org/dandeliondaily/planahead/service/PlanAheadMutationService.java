@@ -442,6 +442,9 @@ public class PlanAheadMutationService {
         edit.scheduleDaysOfMonth = n(appReq.getRequest().getParameter("scheduleDaysOfMonth"));
         edit.scheduleDaysOfQuarter = n(appReq.getRequest().getParameter("scheduleDaysOfQuarter"));
         edit.scheduleDaysOfYear = n(appReq.getRequest().getParameter("scheduleDaysOfYear"));
+        if (edit.templateType == TemplateType.INTERVAL) {
+            edit.scheduleIntervalDays = parseIntegerOrNull(appReq.getRequest().getParameter("scheduleIntervalDays"));
+        }
         edit.linkUrl = n(appReq.getRequest().getParameter("linkUrl"));
         edit.notes = n(appReq.getRequest().getParameter("nextNote"));
         Integer projectId = parseIntegerOrNull(appReq.getRequest().getParameter("projectId"));

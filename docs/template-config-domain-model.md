@@ -27,6 +27,7 @@ Table: `action_next_template_config`
 | `schedule_days_of_month` | varchar(100) | NULL | Active days pattern for Monthly templates |
 | `schedule_days_of_quarter` | varchar(200) | NULL | Active days pattern for Quarterly templates |
 | `schedule_days_of_year` | varchar(400) | NULL | Active days pattern for Yearly templates |
+| `schedule_interval_days` | int | NULL | Days between occurrences for Interval templates (`v5.21.sql`) |
 | `last_generated_date` | date | NULL | Date through which instances were last generated (set by scheduler) |
 
 The `action_next` table also has a new column added by this migration:
@@ -67,7 +68,8 @@ They are only relevant when `auto_generate = Y`.
 
 A `NULL` or empty value means **every applicable day** within the period fires. For billable templates, work availability is interpreted according to `missed_action_behavior`: `AUTO_CANCEL` skips non-working dates, `IGNORE` generates on the scheduled date, and `CARRY_FORWARD` generates on the next working date. Non-billable personal templates are not restricted by work availability.
 
-The `template_type` on `action_next` (`D`/`W`/`M`/`Q`/`Y`) determines which schedule field is active.
+The `template_type` on `action_next` (`D`/`W`/`M`/`Q`/`Y`/`I`) determines which schedule field is active.
+Interval templates (`I`) use `schedule_interval_days` instead of a pattern; see [Interval](#interval-every-n-days).
 Daily templates (`D`) have no schedule field. Billable daily templates follow the configured missed-action behavior when a recurrence falls on a non-working date; non-billable personal daily templates fire every calendar day.
 
 ### Weekly (`schedule_days_of_week`)
@@ -199,6 +201,31 @@ Four-digit string `MMDD` (no separator).
 | `MAR-W1-MON,JUN-WL-FRI` | First Monday of March and last Friday of June |
 
 Valid month tokens: `JAN`, `FEB`, `MAR`, `APR`, `MAY`, `JUN`, `JUL`, `AUG`, `SEP`, `OCT`, `NOV`, `DEC`
+
+---
+
+### Interval: every n days
+
+`template_type = 'I'` (`INTERVAL`, "Every n days"), with `schedule_interval_days` = n (1 to 365).
+For things that repeat a set time after they were last done, such as a medication every 4 days.
+
+- **Counting:** personal templates count calendar days; work (billable) templates count working
+  days from day availability (as for the working-day rules: no availability row means Monday to Friday).
+- **Anchor:** the day the template's last occurrence was completed or cancelled: its
+  `next_change_date` in the person's time zone, which a backdated completion sets to the completion
+  moment. The next occurrence is due n days (or the nth working day) after it, never before today and,
+  for work, always on a working day. With nothing closed yet, the first occurrence is today.
+- **One open at a time:** there is no advance window of future copies. Closing an occurrence through
+  `ActionCompletionService` (Edit Action, the dashboard, MCP `apply_changes`, close-out, agent runs)
+  schedules the next one at once; the hourly template run makes it for any other path. If more than one
+  is open (an undone completion, a switch from another type) the earliest is kept and the others are
+  cancelled.
+- **Overdue:** it stays open and moves to today each day (to the next working day for work).
+  `missed_action_behavior` is always saved as `CARRY_FORWARD`; the Templates page hides it.
+- **Edits:** changing n, or switching a template to Interval, moves the open occurrence to its
+  recomputed date (unless time was billed to it today). Other edits leave the date alone, so an
+  occurrence moved by hand stays where it was put.
+- School templates do not offer Interval.
 
 ---
 

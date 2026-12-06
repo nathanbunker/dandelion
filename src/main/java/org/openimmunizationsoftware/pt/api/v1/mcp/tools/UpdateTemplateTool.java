@@ -55,6 +55,11 @@ public class UpdateTemplateTool implements McpTool {
                 + "Friday etc.); a week or month with no such day gets none. Work templates only land "
                 + "on working days; missedActionBehavior decides what happens to a missed or non-working-day "
                 + "action: AUTO_CANCEL, CARRY_FORWARD (to the next working day) or IGNORE.\n"
+                + "INTERVAL templates repeat every scheduleIntervalDays days (personal) or working days (work), "
+                + "counted from the day the last occurrence was completed or cancelled (e.g. a medication every "
+                + "4 days). Only one occurrence is open at a time; the next is made when it is closed. An overdue "
+                + "one stays open and moves to today (missedActionBehavior is always CARRY_FORWARD). Changing "
+                + "scheduleIntervalDays moves the open occurrence to its new date.\n"
                 + "Agents: agent {performedBy, handoffMode?, handoffTemplateId?, handoffProjectId?, workloadKey?} "
                 + "makes an agent (e.g. claude-code) perform each generated action; the template's notes are the "
                 + "instructions each run starts from. handoffMode SAME_PROJECT_REVIEW (default) hands the result "
@@ -75,7 +80,10 @@ public class UpdateTemplateTool implements McpTool {
                 "asOf", McpSchema.string("The template's asOf from list_templates; refused as stale if it changed."),
                 "mode", McpSchema.stringEnum("create only.", "WORK", "PERSONAL"),
                 "description", McpSchema.string("What each generated action says."),
-                "templateType", McpSchema.stringEnum(null, "DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY"),
+                "templateType", McpSchema.stringEnum(null, "DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY",
+                        "INTERVAL"),
+                "scheduleIntervalDays", McpSchema.integer("INTERVAL only: days (personal) or working days "
+                        + "(work) after the last occurrence was completed or cancelled, 1 to 365."),
                 "scheduleDaysOfWeek", McpSchema.string("WEEKLY pattern, e.g. MON,WED,FRI. Work templates "
                         + "only: FWD (first working day of the week) or LWD (last working day of the week)."),
                 "scheduleDaysOfMonth", McpSchema.string("MONTHLY pattern, e.g. 1,15 or W1-MON or WL-FRI. "

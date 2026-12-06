@@ -45,6 +45,7 @@ public class TemplateEditService {
     static final int MAX_DAYS_OF_MONTH = 100;
     static final int MAX_DAYS_OF_QUARTER = 200;
     static final int MAX_DAYS_OF_YEAR = 400;
+    static final int MAX_INTERVAL_DAYS = 365;
 
     private final ActionNotesService actionNotesService = new ActionNotesService();
     private final PlanAheadBoardService boardService = new PlanAheadBoardService();
@@ -109,6 +110,8 @@ public class TemplateEditService {
         public String scheduleDaysOfMonth;
         public String scheduleDaysOfQuarter;
         public String scheduleDaysOfYear;
+        /** INTERVAL templates: days (personal) or working days (work) between occurrences. */
+        public Integer scheduleIntervalDays;
         public String linkUrl;
         /** Replaces the notes the template's actions are generated with. */
         public String notes;
@@ -134,6 +137,8 @@ public class TemplateEditService {
         boolean created;
         boolean perTargetAgent;
         String previousNotes;
+        /** An Interval template whose interval (or type) just changed: its open occurrence moves. */
+        boolean intervalChanged;
 
         public int getTemplateId() {
             return templateId;
@@ -256,6 +261,19 @@ public class TemplateEditService {
             throw new TemplateEditException("invalid_arguments",
                     "missedActionBehavior must be AUTO_CANCEL, CARRY_FORWARD or IGNORE.");
         }
+        Integer previousInterval = config == null ? null : config.getScheduleIntervalDays();
+        Integer intervalDays = null;
+        if (templateType == TemplateType.INTERVAL) {
+            // An overdue occurrence stays open and moves to today until it's done.
+            missed = MISSED_CARRY_FORWARD;
+            intervalDays = edit.scheduleIntervalDays != null ? edit.scheduleIntervalDays : previousInterval;
+            if (intervalDays == null || intervalDays.intValue() < 1
+                    || intervalDays.intValue() > MAX_INTERVAL_DAYS) {
+                throw new TemplateEditException("invalid_arguments", "scheduleIntervalDays is required for an "
+                        + "INTERVAL template: a whole number of days from 1 to " + MAX_INTERVAL_DAYS
+                        + " (working days for a work template).");
+            }
+        }
 
         boolean autoGenerate = edit.autoGenerate != null ? edit.autoGenerate.booleanValue()
                 : (config == null || config.isAutoGenerate());
@@ -330,6 +348,9 @@ public class TemplateEditService {
         Saved saved = new Saved();
         saved.created = creating;
         saved.previousNotes = action == null || !existingTemplate ? null : n(action.getNextNotes());
+        saved.intervalChanged = templateType == TemplateType.INTERVAL
+                && (!existingTemplate || action.getTemplateType() != TemplateType.INTERVAL
+                        || !intervalDays.equals(previousInterval));
         Date now = truncatedNow();
         if (creating) {
             // contact_id is mapped both as a scalar and as a non-insertable many-to-one, so the
@@ -400,6 +421,7 @@ public class TemplateEditService {
         config.setScheduleDaysOfMonth(emptyToNull(daysOfMonth));
         config.setScheduleDaysOfQuarter(emptyToNull(daysOfQuarter));
         config.setScheduleDaysOfYear(emptyToNull(daysOfYear));
+        config.setScheduleIntervalDays(intervalDays);
         if (newConfig) {
             session.save(config);
         } else {
@@ -434,7 +456,7 @@ public class TemplateEditService {
             return new TemplateSyncCounts();
         }
         return new TemplateGenerationService().syncAfterEdit(session, template, owner.workspaceId,
-                owner.contactId, owner.today, advanceDays(session), saved.previousNotes);
+                owner.contactId, owner.today, advanceDays(session), saved.previousNotes, saved.intervalChanged);
     }
 
     /**
