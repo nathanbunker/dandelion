@@ -272,7 +272,7 @@ public class DashboardNextColumnService {
             if (action == null) {
                 continue;
             }
-            if (DashboardActionOrdering.isShownInToday(action)) {
+            if (DashboardActionOrdering.isShownInToday(action, false)) {
                 filtered.add(action);
             }
         }

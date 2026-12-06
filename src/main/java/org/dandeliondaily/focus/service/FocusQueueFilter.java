@@ -112,8 +112,8 @@ public class FocusQueueFilter {
     }
 
     /**
-     * Personal (non-billable) actions go by part of day: WAKE and MORNING are AM, AFTERNOON and
-     * EVENING PM. Work actions go by type, as the day strip colours them.
+     * Personal (non-billable) actions go by part of day: WAKE and MORNING are AM, AFTERNOON,
+     * EVENING and no part PM (overdue ones too, so the personal switches cover them). Work actions go by type, as the day strip colours them.
      */
     public static Category categoryOf(ActionNext action) {
         if (action == null) {
@@ -124,10 +124,7 @@ public class FocusQueueFilter {
             if (slot == TimeSlot.WAKE || slot == TimeSlot.MORNING) {
                 return Category.PERSONAL_AM;
             }
-            if (slot == TimeSlot.AFTERNOON || slot == TimeSlot.EVENING) {
-                return Category.PERSONAL_PM;
-            }
-            return Category.OTHER;
+            return Category.PERSONAL_PM;
         }
         String type = action.getNextActionType();
         if (type == null) {

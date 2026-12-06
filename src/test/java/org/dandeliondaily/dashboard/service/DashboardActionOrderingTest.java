@@ -71,6 +71,7 @@ public class DashboardActionOrderingTest {
                         webUser)));
         ActionNext personal = action(2, ProjectNextActionType.WILL, 0);
         personal.setBillable(false);
+        personal.setTimeSlot(TimeSlot.WAKE);
         Assert.assertEquals("Not on Dashboard", DashboardActionOrdering.getBucketLabel(
                 DashboardActionOrdering.getCompletionBucket(personal, webUser)));
     }
@@ -82,19 +83,56 @@ public class DashboardActionOrderingTest {
         personal.setTimeSlot(TimeSlot.MORNING);
         Assert.assertEquals("Personal (Morning)", DashboardActionOrdering.getBucketLabel(
                 DashboardActionOrdering.getCompletionBucket(personal, webUser)));
-        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal));
+        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal, false));
 
         personal.setTimeSlot(TimeSlot.AFTERNOON);
         int afternoon = DashboardActionOrdering.getCompletionBucket(personal, webUser);
         Assert.assertEquals("Personal (Afternoon)", DashboardActionOrdering.getBucketLabel(afternoon));
         Assert.assertTrue(afternoon > DashboardActionOrdering.BUCKET_END_OF_WORK_DAY);
         Assert.assertTrue(afternoon < DashboardActionOrdering.BUCKET_OTHER);
-        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal));
+        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal, false));
 
         personal.setTimeSlot(TimeSlot.EVENING);
         Assert.assertEquals(DashboardActionOrdering.BUCKET_HIDDEN,
                 DashboardActionOrdering.getCompletionBucket(personal, webUser));
-        Assert.assertFalse(DashboardActionOrdering.isShownInToday(personal));
+        Assert.assertFalse(DashboardActionOrdering.isShownInToday(personal, false));
+    }
+
+    @Test
+    public void personalWithNoPartOfDayIsAfternoon() {
+        ActionNext personal = action(4, ProjectNextActionType.WILL, 0);
+        personal.setBillable(false);
+        Assert.assertEquals(DashboardActionOrdering.BUCKET_PERSONAL_AFTERNOON,
+                DashboardActionOrdering.getCompletionBucket(personal, webUser));
+        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal, false));
+    }
+
+    @Test
+    public void overduePersonalStaysInItsPersonalBucketAndWakeAndEveningComeIn() {
+        java.sql.Date yesterday = java.sql.Date.valueOf(webUser.getLocalDateToday().minusDays(1));
+        ActionNext personal = action(5, ProjectNextActionType.WILL, 0);
+        personal.setBillable(false);
+        personal.setNextActionDate(yesterday);
+
+        personal.setTimeSlot(TimeSlot.MORNING);
+        Assert.assertEquals(DashboardActionOrdering.BUCKET_PERSONAL_MORNING,
+                DashboardActionOrdering.getCompletionBucket(personal, webUser));
+        personal.setTimeSlot(TimeSlot.WAKE);
+        Assert.assertEquals(DashboardActionOrdering.BUCKET_PERSONAL_MORNING,
+                DashboardActionOrdering.getCompletionBucket(personal, webUser));
+        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal, true));
+        personal.setTimeSlot(TimeSlot.EVENING);
+        Assert.assertEquals(DashboardActionOrdering.BUCKET_PERSONAL_AFTERNOON,
+                DashboardActionOrdering.getCompletionBucket(personal, webUser));
+        Assert.assertTrue(DashboardActionOrdering.isShownInToday(personal, true));
+        personal.setTimeSlot(null);
+        Assert.assertEquals(DashboardActionOrdering.BUCKET_PERSONAL_AFTERNOON,
+                DashboardActionOrdering.getCompletionBucket(personal, webUser));
+
+        ActionNext work = action(6, ProjectNextActionType.WILL, 0);
+        work.setNextActionDate(yesterday);
+        Assert.assertEquals(DashboardActionOrdering.BUCKET_OVERDUE,
+                DashboardActionOrdering.getCompletionBucket(work, webUser));
     }
 
     private ActionNext action(int id, String type, int completionOrder) {

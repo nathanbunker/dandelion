@@ -430,13 +430,13 @@ public class DashboardTodayColumnService {
     }
 
     private List<ActionNext> filterActionsForDashboardVisibility(List<ActionNext> actions,
-            boolean workOnly) {
+            boolean overdue) {
         List<ActionNext> filtered = new ArrayList<ActionNext>();
         for (ActionNext action : actions) {
             if (action == null) {
                 continue;
             }
-            if (DashboardActionOrdering.isShownInToday(action)) {
+            if (DashboardActionOrdering.isShownInToday(action, overdue)) {
                 filtered.add(action);
             }
         }

@@ -21,6 +21,9 @@ public class FocusQueueFilterTest {
         Assert.assertEquals(Category.OTHER, FocusQueueFilter.categoryOf(work(4, ProjectNextActionType.WAITING)));
         Assert.assertEquals(Category.PERSONAL_AM, FocusQueueFilter.categoryOf(personal(5, TimeSlot.MORNING)));
         Assert.assertEquals(Category.PERSONAL_PM, FocusQueueFilter.categoryOf(personal(6, TimeSlot.AFTERNOON)));
+        Assert.assertEquals(Category.PERSONAL_AM, FocusQueueFilter.categoryOf(personal(7, TimeSlot.WAKE)));
+        Assert.assertEquals(Category.PERSONAL_PM, FocusQueueFilter.categoryOf(personal(8, TimeSlot.EVENING)));
+        Assert.assertEquals(Category.PERSONAL_PM, FocusQueueFilter.categoryOf(personal(9, null)));
     }
 
     @Test

@@ -38,7 +38,7 @@ public final class DashboardActionOrdering {
     /** Personal actions for after work: they follow the End of Work Day items. */
     public static final int BUCKET_PERSONAL_AFTERNOON = 10;
     public static final int BUCKET_OTHER = 11;
-    /** Not shown in the Today column (personal WAKE, EVENING or no part of day, or WOULD_LIKE_TO). */
+    /** Not shown in the Today column (personal WAKE or EVENING on its own day, or WOULD_LIKE_TO). */
     public static final int BUCKET_HIDDEN = 99;
 
     private DashboardActionOrdering() {
@@ -193,24 +193,36 @@ public final class DashboardActionOrdering {
     }
 
     /**
-     * The Today bucket for a personal (non-billable) action by its part of the day: MORNING and
-     * AFTERNOON show, WAKE, EVENING and no part do not. Every dashboard and Focus queue reads this,
-     * so which personal actions show can't drift between them.
+     * The Today bucket for a personal (non-billable) action by its part of the day: MORNING is
+     * Morning, AFTERNOON and no part are Afternoon (the personal day page reads no part as
+     * Afternoon). WAKE and EVENING stay on the personal day page on their own day; once their day
+     * has passed they come in too, WAKE as Morning and EVENING as Afternoon, so nothing personal is
+     * lost when it goes overdue. Every dashboard and Focus queue reads this, so which personal
+     * actions show can't drift between them.
      */
-    public static int getPersonalBucket(TimeSlot timeSlot) {
+    public static int getPersonalBucket(TimeSlot timeSlot, boolean overdue) {
         if (timeSlot == TimeSlot.MORNING) {
             return BUCKET_PERSONAL_MORNING;
         }
-        if (timeSlot == TimeSlot.AFTERNOON) {
+        if (timeSlot == TimeSlot.AFTERNOON || timeSlot == null) {
+            return BUCKET_PERSONAL_AFTERNOON;
+        }
+        if (overdue && timeSlot == TimeSlot.WAKE) {
+            return BUCKET_PERSONAL_MORNING;
+        }
+        if (overdue && timeSlot == TimeSlot.EVENING) {
             return BUCKET_PERSONAL_AFTERNOON;
         }
         return BUCKET_HIDDEN;
     }
 
-    /** True when an action can be in the Today column: billable, or personal in a shown part of the day. */
-    public static boolean isShownInToday(ActionNext action) {
+    /**
+     * True when an action can be in the Today column: billable, or personal in a shown part of the
+     * day. {@code overdue} says the action is dated before today.
+     */
+    public static boolean isShownInToday(ActionNext action, boolean overdue) {
         return action != null
-                && (action.isBillable() || getPersonalBucket(action.getTimeSlot()) != BUCKET_HIDDEN);
+                && (action.isBillable() || getPersonalBucket(action.getTimeSlot(), overdue) != BUCKET_HIDDEN);
     }
 
     public static int getCompletionBucket(ActionNext projectAction, WebUser webUser) {
@@ -227,11 +239,12 @@ public final class DashboardActionOrdering {
             }
         }
         LocalDate actionDate = toStoredLocalDate(projectAction.getNextActionDate(), webUser);
-        if (projectAction.isBillable() && actionDate != null && actionDate.isBefore(webUser.getLocalDateToday())) {
+        boolean overdue = actionDate != null && actionDate.isBefore(webUser.getLocalDateToday());
+        if (projectAction.isBillable() && overdue) {
             return BUCKET_OVERDUE;
         }
         if (!projectAction.isBillable()) {
-            return getPersonalBucket(projectAction.getTimeSlot());
+            return getPersonalBucket(projectAction.getTimeSlot(), overdue);
         }
         String nextActionType = projectAction.getNextActionType();
         if (ProjectNextActionType.OVERDUE_TO.equals(nextActionType)) {
