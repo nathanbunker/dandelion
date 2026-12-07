@@ -78,9 +78,12 @@ public class CloseOutService {
         /** FOCUS or CONCURRENT; null takes the closed action's mode. */
         public String attentionMode;
 
-        public int estimateOrDefault() {
-            return estimateMinutes == null ? ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES
-                    : estimateMinutes.intValue();
+        /** Work actions default to ActionDescriptionGuide's estimate; personal actions have none (0). */
+        public int estimateOrDefault(boolean billable) {
+            if (estimateMinutes != null) {
+                return estimateMinutes.intValue();
+            }
+            return billable ? ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES : 0;
         }
     }
 
@@ -434,7 +437,7 @@ public class CloseOutService {
             row.afterType = successor.actionType == null ? ProjectNextActionType.WILL : successor.actionType;
             row.afterBucket = bucket(webUser, null, successorBillable, row.afterType, successor.scheduledDate);
             row.afterNotesLength = Integer.valueOf(successor.notes == null ? 0 : successor.notes.trim().length());
-            row.afterEstimateMinutes = Integer.valueOf(successor.estimateOrDefault());
+            row.afterEstimateMinutes = Integer.valueOf(successor.estimateOrDefault(successorBillable));
             row.afterAttentionMode = successor.attentionMode != null ? successor.attentionMode
                     : org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(closed);
             plan.warnings.addAll(ActionDescriptionGuide.warnings(successors.size() == 1 ? "The next action"
@@ -740,7 +743,8 @@ public class CloseOutService {
         String text = spec.description.trim();
         action.setNextDescription(text);
         action.setNextSummary(text);
-        action.setNextTimeEstimate(Integer.valueOf(spec.estimateOrDefault()));
+        boolean billable = ProjectActionDao.isBillable(session, project);
+        action.setNextTimeEstimate(Integer.valueOf(spec.estimateOrDefault(billable)));
         // Null inherits the closed action's mode (ActionCompletionService.createFollowUp).
         action.setAttentionMode(spec.attentionMode);
         action.setNextActionStatus(ProjectNextActionStatus.READY);
@@ -748,7 +752,7 @@ public class CloseOutService {
         action.setLinkUrl("");
         action.setNextChangeDate(now);
         action.setPriorityLevel(ProjectNextActionType.defaultPriority(type));
-        action.setBillable(ProjectActionDao.isBillable(session, project));
+        action.setBillable(billable);
         return action;
     }
 

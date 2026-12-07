@@ -34,11 +34,20 @@ public class CloseOutActionTool implements McpTool {
         return "close_out_action";
     }
 
+    /** When to create a next action at all; also used by apply_changes' complete_action followUp. */
+    public static final String NEXT_ACTION_BALANCE = "Most actions end with no next action. Create one "
+            + "only, and only when the person says yes, for a key thing that would otherwise be lost: something "
+            + "they must do, by a date or for someone else, that no other open action or template already covers. "
+            + "A template-generated (recurring) action already gets its next occurrence from its template, so "
+            + "give it none unless the work turned up a new task. Ordinary next steps go in the outcomeNote, not "
+            + "into new actions. For personal (non-billable) actions, keep the close-out quick: no changes to "
+            + "the project's other actions.";
+
     @Override
     public String getDescription() {
         return "Closes out an action: records its completion (completionDescription + outcomeNote, what reports "
-                + "read), creates one or more next actions that follow it (or noSuccessor: true, which must be "
-                + "chosen explicitly), and optionally changes other open actions on the same project: "
+                + "read), creates next actions that follow it, or noSuccessor: true (which must be chosen "
+                + "explicitly), and optionally changes other open actions on the same project: "
                 + "{op: rewrite, description} | {op: reschedule, scheduledDate} | {op: cancel, reason?} | "
                 + "{op: merge, survivorActionNextId, survivorAsOf, combinedDescription}. Each change needs that "
                 + "action's asOf. mode=preview (default) writes nothing and returns every affected row before/after, "
@@ -52,10 +61,12 @@ public class CloseOutActionTool implements McpTool {
                 + "attentionMode), so no separate read is needed to confirm it. Template roots "
                 + "and template-generated actions other than the one being closed are read-only here. "
                 + "durationMinutes is optional and normally omitted (agents record no time). "
+                + NEXT_ACTION_BALANCE + " "
                 + "Writing a next action (successors[].description, a rewrite's description, a merge's "
-                + "combinedDescription): " + ActionDescriptionGuide.DESCRIPTION_HINT + " Always give each successor "
-                + "an estimateMinutes (default " + ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES + " when omitted): "
-                + "the person's attention time, separate from durationMinutes. Successors take the closed action's "
+                + "combinedDescription): " + ActionDescriptionGuide.DESCRIPTION_HINT + " Give each work "
+                + "(billable) successor an estimateMinutes (default " + ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES
+                + " when omitted): the person's attention time, separate from durationMinutes. Personal "
+                + "(non-billable) successors have no estimate: omit it (0). Successors take the closed action's "
                 + "attentionMode unless one is given: closing a CONCURRENT action (an attended agent session) "
                 + "usually means its next step is concurrent too, and then estimateMinutes is only the time the "
                 + "person spends starting, checking in and reviewing, not how long the agent works. "

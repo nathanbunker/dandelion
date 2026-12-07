@@ -104,3 +104,11 @@ it needs no change.
 - 2026-12-07: 5.30.3 deployed to production (no migration). A production close-out preview on 799269
   (not applied) showed type and bucket before/after, MIGHT -> "Might", and an omitted type as WILL with
   `nextActionTypeDefaulted: true`. The apply `rows` are covered by tests; first real close-out will show them.
+- 2026-12-07 (action 799241, close-out personal-aware): the brief's `action` adds `billable` (project bill
+  code, as PersonalProjectService), `timeSlot`, `templateManaged` and `generatedFromTemplateId`, so
+  /close-out picks its personal/work and recurring/one-off flow without asking. A close-out successor with
+  no estimate gets 20 only in a billable project; personal ones get 0. close_out_action and apply_changes'
+  complete_action followUp descriptions carry the shared "most actions end with no next action" rule
+  (`CloseOutActionTool.NEXT_ACTION_BALANCE`). Claude and Codex close-out step 2 now name the brief fields;
+  installed with update.ps1 (`install.py verify` passes). Not changed: create_action / split_action still
+  default personal estimates to 20. 5.30.4 deployed locally and staged for production.

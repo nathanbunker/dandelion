@@ -250,9 +250,12 @@ public class SessionRulesTest {
                 + "{\"description\":\"Review proposal\",\"estimateMinutes\":30},{\"description\":\"Call Kim\"}]}",
                 4, false, false);
         assertEquals(Integer.valueOf(30), request.successors.get(0).estimateMinutes);
-        assertEquals(30, request.successors.get(0).estimateOrDefault());
+        assertEquals(30, request.successors.get(0).estimateOrDefault(true));
+        assertEquals(30, request.successors.get(0).estimateOrDefault(false));
         assertNull(request.successors.get(1).estimateMinutes);
-        assertEquals(20, request.successors.get(1).estimateOrDefault());
+        assertEquals(20, request.successors.get(1).estimateOrDefault(true));
+        // Personal (non-billable) next actions have no estimate.
+        assertEquals(0, request.successors.get(1).estimateOrDefault(false));
     }
 
     @Test

@@ -1194,7 +1194,7 @@ public class ActionSessionsPersistenceTest {
                 ? ((Integer) ((List<?>) result.get("successorActionNextIds")).get(0)).intValue() : 0;
         assertEquals(String.valueOf(closed), string("select follows_action_next_id from action_next where action_next_id = " + successor));
         assertEquals("C", string("select next_action_status from action_next where action_next_id = " + closed));
-        assertEquals("no estimate given: the default", "20",
+        assertEquals("no estimate given in a personal project: none", "0",
                 string("select next_time_estimate from action_next where action_next_id = " + successor));
         assertEquals("Drafted the plan", string("select action_description from action_taken where action_set_id = "
                 + "(select action_set_id from action_next where action_next_id = " + closed + ") and action_note = 'Sections 1-3 done'"));
@@ -1203,6 +1203,20 @@ public class ActionSessionsPersistenceTest {
 
     @Test
     public void successorEstimateIsKeptAndLongOrPrefixedDescriptionsWarn() throws Exception {
+        // A work (billable) project: an omitted estimate takes the default.
+        exec("delete from bill_code where workspace_id = " + WORKSPACE_ID,
+                "insert into bill_code (bill_code, bill_label, billable, visible, workspace_id) values ('AS-WORK', "
+                        + "'[AS-FIXTURE] work', 'Y', 'Y', " + WORKSPACE_ID + ")",
+                "update project set bill_code = 'AS-WORK' where project_id = " + PROJECT_ID);
+        try {
+            successorEstimateOnAWorkProject();
+        } finally {
+            exec("update project set bill_code = null where project_id = " + PROJECT_ID,
+                    "delete from bill_code where workspace_id = " + WORKSPACE_ID);
+        }
+    }
+
+    private void successorEstimateOnAWorkProject() throws Exception {
         int closed = action(PROJECT_ID, "draft plan", today(), null, null);
         CloseOutService.Request request = closeOut(closed);
         request.successors.get(0).estimateMinutes = Integer.valueOf(45);
@@ -1282,7 +1296,7 @@ public class ActionSessionsPersistenceTest {
         assertEquals(might.get("dashboardBucket"), mightRow.get("dashboardBucket"));
         assertEquals(today().plusDays(1).toString(), mightRow.get("scheduledDate"));
         assertEquals("R", mightRow.get("status"));
-        assertEquals(Integer.valueOf(20), mightRow.get("estimateMinutes"));
+        assertEquals("personal project: no default estimate", Integer.valueOf(0), mightRow.get("estimateMinutes"));
         assertEquals("the asOf in the database", asOf(((Integer) ids.get(0)).intValue()), mightRow.get("asOf"));
         assertEquals("MIGHT", string("select next_action_type from action_next where action_next_id = " + ids.get(0)));
         assertEquals("WILL", ((Map<?, ?>) rows.get(3)).get("nextActionType"));
@@ -1312,6 +1326,23 @@ public class ActionSessionsPersistenceTest {
         });
         assertEquals("MIGHT", map.get("nextActionType"));
         assertTrue(map.containsKey("dashboardBucket"));
+        assertTrue(map.get("billable") instanceof Boolean);
+        assertEquals(Boolean.FALSE, map.get("templateManaged"));
+        assertNull(map.get("generatedFromTemplateId"));
+    }
+
+    @Test
+    public void briefMarksATemplateGeneratedAction() throws Exception {
+        final int root = action(PROJECT_ID, "weekly review", today(), null, null);
+        final int id = action(PROJECT_ID, "weekly review", today(), null, null);
+        exec("update action_next set template_action_next_id = " + root + " where action_next_id = " + id);
+        Map<String, Object> map = request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return commandService.actionMap(session, webUser, (ActionNext) session.get(ActionNext.class, id));
+            }
+        });
+        assertEquals(Boolean.TRUE, map.get("templateManaged"));
+        assertEquals(Integer.valueOf(root), map.get("generatedFromTemplateId"));
     }
 
     private List<Integer> readyIds() {

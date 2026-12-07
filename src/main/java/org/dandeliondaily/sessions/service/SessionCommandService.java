@@ -95,6 +95,12 @@ public class SessionCommandService {
         Project project = SessionAccess.project(session, action);
         map.put("projectId", Integer.valueOf(action.getProjectId()));
         map.put("projectName", project == null ? null : project.getProjectName());
+        // Close-out reads these to pick its flow: personal (not billable) vs work, recurring vs one-off.
+        map.put("billable", Boolean.valueOf(
+                org.dandeliondaily.personal.service.PersonalProjectService.isBillable(session, project)));
+        map.put("timeSlot", action.getTimeSlotString());
+        map.put("templateManaged", Boolean.valueOf(action.isTemplate() || action.getTemplateActionNextId() != null));
+        map.put("generatedFromTemplateId", action.getTemplateActionNextId());
         map.put("notes", notesService.read(action));
         map.put("performedBy", action.getPerformedByAgent());
         map.put("attentionMode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(action));
