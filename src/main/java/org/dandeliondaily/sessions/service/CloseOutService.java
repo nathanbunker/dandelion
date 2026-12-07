@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.dandeliondaily.dashboard.service.DashboardActionOrdering;
 import org.dandeliondaily.mcp.service.McpActionContextSupport;
 import org.dandeliondaily.shared.service.ActionCompletionService;
 import org.dandeliondaily.shared.service.ActionDescriptionGuide;
@@ -130,9 +131,18 @@ public class CloseOutService {
         public String beforeDescription;
         public String beforeDate;
         public String beforeStatus;
+        public String beforeType;
+        public String beforeBucket;
         public String afterDescription;
         public String afterDate;
         public String afterStatus;
+        public String afterType;
+        /** The dashboard bucket label it will land in; null once closed or cancelled. */
+        public String afterBucket;
+        /** New next actions only: true when no type was given and WILL is used. */
+        public boolean afterTypeDefaulted;
+        /** New next actions only: the length of the brief it will carry (0 when none). */
+        public Integer afterNotesLength;
         /** New next actions only: the estimate it will get. */
         public Integer afterEstimateMinutes;
         public String afterAttentionMode;
@@ -271,8 +281,8 @@ public class CloseOutService {
                 plan.errors.add("A next action's estimate must be between 0 and " + MAX_ESTIMATE_MINUTES
                         + " minutes.");
             }
-            if (successor.actionType != null && !isActionType(successor.actionType)) {
-                plan.errors.add("Unknown action type \"" + successor.actionType + "\".");
+            if (successor.actionType != null && !ProjectNextActionType.isValid(successor.actionType)) {
+                plan.errors.add(ProjectNextActionType.unknownMessage(successor.actionType));
             }
         }
 
@@ -283,6 +293,7 @@ public class CloseOutService {
             Row row = row(session, webUser, twin, twin == closed || twin.getActionNextId() == closed.getActionNextId()
                     ? "completed" : "completed (linked twin)");
             row.afterStatus = ProjectNextActionStatus.COMPLETED.getId();
+            row.afterBucket = null;
             row.detail = "Completion: " + (request.completionDescription == null ? "" : request.completionDescription.trim())
                     + (request.outcomeNote == null || request.outcomeNote.trim().length() == 0 ? ""
                             : "\nOutcome: " + request.outcomeNote.trim());
@@ -335,11 +346,15 @@ public class CloseOutService {
                         plan.errors.add("#" + action.getActionNextId() + " can't be moved into the past.");
                     } else {
                         row.afterDate = change.scheduledDate.toString();
+                        row.afterBucket = bucket(webUser, twin, twin.isBillable(), twin.getNextActionType(),
+                                change.scheduledDate);
                     }
                 } else if (OP_CANCEL.equals(op)) {
                     row.afterStatus = ProjectNextActionStatus.CANCELLED.getId();
+                    row.afterBucket = null;
                 } else if (OP_MERGE.equals(op)) {
                     row.afterStatus = ProjectNextActionStatus.CANCELLED.getId();
+                    row.afterBucket = null;
                     row.role = "merged into #" + change.survivorActionNextId
                             + (twin.getActionNextId() == action.getActionNextId() ? "" : " (linked twin)");
                 } else {
@@ -400,10 +415,12 @@ public class CloseOutService {
             touched.add(Integer.valueOf(blocked.getActionNextId()));
             Row row = row(session, webUser, blocked, "unblocked");
             row.afterDate = today.toString();
+            row.afterBucket = bucket(webUser, blocked, blocked.isBillable(), blocked.getNextActionType(), today);
             plan.rows.add(row);
         }
 
         Project project = SessionAccess.project(session, closed);
+        boolean successorBillable = project != null && ProjectActionDao.isBillable(session, project);
         int successorNumber = 0;
         for (SuccessorSpec successor : successors) {
             successorNumber++;
@@ -413,6 +430,10 @@ public class CloseOutService {
             row.afterDescription = successor.description == null ? "" : successor.description.trim();
             row.afterDate = successor.scheduledDate == null ? null : successor.scheduledDate.toString();
             row.afterStatus = ProjectNextActionStatus.READY.getId();
+            row.afterTypeDefaulted = successor.actionType == null;
+            row.afterType = successor.actionType == null ? ProjectNextActionType.WILL : successor.actionType;
+            row.afterBucket = bucket(webUser, null, successorBillable, row.afterType, successor.scheduledDate);
+            row.afterNotesLength = Integer.valueOf(successor.notes == null ? 0 : successor.notes.trim().length());
             row.afterEstimateMinutes = Integer.valueOf(successor.estimateOrDefault());
             row.afterAttentionMode = successor.attentionMode != null ? successor.attentionMode
                     : org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(closed);
@@ -486,10 +507,39 @@ public class CloseOutService {
         row.beforeDescription = action.getNextDescription();
         row.beforeDate = action.getNextActionDate() == null ? null : webUser.toLocalDate(action.getNextActionDate()).toString();
         row.beforeStatus = action.getNextActionStatusString();
+        row.beforeType = action.getNextActionType();
+        row.beforeBucket = bucketOf(webUser, action);
         row.afterDescription = row.beforeDescription;
         row.afterDate = row.beforeDate;
         row.afterStatus = row.beforeStatus;
+        row.afterType = row.beforeType;
+        row.afterBucket = row.beforeBucket;
         return row;
+    }
+
+    /** The dashboard bucket label of an action as it stands; null when it isn't open. */
+    static String bucketOf(WebUser webUser, ActionNext action) {
+        if (action.getNextActionStatus() != ProjectNextActionStatus.READY
+                && action.getNextActionStatus() != ProjectNextActionStatus.PROPOSED) {
+            return null;
+        }
+        return DashboardActionOrdering.getBucketLabel(DashboardActionOrdering.getCompletionBucket(action, webUser));
+    }
+
+    /**
+     * The bucket an action would land in with this type and date, computed on a transient copy
+     * (never saved). source gives the process stage and time slot; null for a new action.
+     */
+    static String bucket(WebUser webUser, ActionNext source, boolean billable, String type, LocalDate date) {
+        ActionNext probe = new ActionNext();
+        probe.setBillable(billable);
+        probe.setNextActionType(type);
+        probe.setNextActionDate(date == null ? null : java.sql.Date.valueOf(date));
+        if (source != null) {
+            probe.setProcessStage(source.getProcessStage());
+            probe.setTimeSlot(source.getTimeSlot());
+        }
+        return DashboardActionOrdering.getBucketLabel(DashboardActionOrdering.getCompletionBucket(probe, webUser));
     }
 
     // ------------------------------------------------------------------ apply
@@ -561,6 +611,7 @@ public class CloseOutService {
                 request.durationMinutes > 0 ? new Date(now.getTime() - request.durationMinutes * 60000L) : now,
                 request.durationMinutes);
         List<Integer> successorIds = new ArrayList<Integer>();
+        List<ActionNext> createdRows = new ArrayList<ActionNext>();
         for (final SuccessorSpec successor : request.successors == null ? new ArrayList<SuccessorSpec>()
                 : request.successors) {
             faults.at("successor-" + (++step));
@@ -574,6 +625,7 @@ public class CloseOutService {
                         }
                     }, successor.notes);
             successorIds.add(Integer.valueOf(created.get(0).getActionNextId()));
+            createdRows.addAll(created);
         }
         faults.at("done");
         Map<String, Object> result = new LinkedHashMap<String, Object>();
@@ -586,7 +638,53 @@ public class CloseOutService {
             }
         }
         result.put("changedActionNextIds", changed);
+        result.put("rows", appliedRows(session, webUser, plan, createdRows, successorIds));
         return result;
+    }
+
+    /**
+     * The after-state of every row the close-out wrote, read back from the database: the closed
+     * action and its twins, each changed row, then each new next action (its linked twins too).
+     * Same fields as the preview's "after", plus the new asOf for follow-up changes.
+     */
+    private List<Map<String, Object>> appliedRows(Session session, WebUser webUser, Plan plan,
+            List<ActionNext> createdRows, List<Integer> successorIds) {
+        session.flush();
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
+        Set<Integer> seen = new HashSet<Integer>();
+        for (Row row : plan.rows) {
+            if (row.actionNextId > 0 && seen.add(Integer.valueOf(row.actionNextId))) {
+                ActionNext action = (ActionNext) session.get(ActionNext.class, Integer.valueOf(row.actionNextId));
+                if (action != null) {
+                    session.refresh(action);
+                    rows.add(appliedRow(webUser, action, row.role));
+                }
+            }
+        }
+        for (ActionNext action : createdRows) {
+            if (seen.add(Integer.valueOf(action.getActionNextId()))) {
+                session.refresh(action);
+                rows.add(appliedRow(webUser, action, successorIds.contains(Integer.valueOf(action.getActionNextId()))
+                        ? "new next action" : "new next action (linked twin)"));
+            }
+        }
+        return rows;
+    }
+
+    static Map<String, Object> appliedRow(WebUser webUser, ActionNext action, String role) {
+        Map<String, Object> map = new LinkedHashMap<String, Object>();
+        map.put("actionNextId", Integer.valueOf(action.getActionNextId()));
+        map.put("role", role);
+        map.put("asOf", asOf(action));
+        map.put("description", action.getNextDescription());
+        map.put("nextActionType", action.getNextActionType());
+        map.put("dashboardBucket", bucketOf(webUser, action));
+        map.put("scheduledDate", action.getNextActionDate() == null ? null
+                : webUser.toLocalDate(action.getNextActionDate()).toString());
+        map.put("status", action.getNextActionStatusString());
+        map.put("estimateMinutes", action.getNextTimeEstimate());
+        map.put("attentionMode", org.openimmunizationsoftware.pt.model.ActionAttentionMode.of(action));
+        return map;
     }
 
     /** The confirmed rows must be exactly the rows the plan changes now, with the same asOf. */
@@ -654,15 +752,6 @@ public class CloseOutService {
         return action;
     }
 
-    private static boolean isActionType(String value) {
-        return ProjectNextActionType.WILL.equals(value) || ProjectNextActionType.WILL_CONTACT.equals(value)
-                || ProjectNextActionType.WILL_MEET.equals(value) || ProjectNextActionType.WILL_REVIEW.equals(value)
-                || ProjectNextActionType.WILL_DOCUMENT.equals(value)
-                || ProjectNextActionType.WILL_FOLLOW_UP.equals(value) || ProjectNextActionType.MIGHT.equals(value)
-                || ProjectNextActionType.WOULD_LIKE_TO.equals(value)
-                || ProjectNextActionType.COMMITTED_TO.equals(value) || ProjectNextActionType.WAITING.equals(value);
-    }
-
     public static String asOf(ActionNext action) {
         return McpActionContextSupport.toIso(action.getNextChangeDate());
     }
@@ -699,15 +788,25 @@ public class CloseOutService {
         before.put("description", row.beforeDescription);
         before.put("scheduledDate", row.beforeDate);
         before.put("status", row.beforeStatus);
+        before.put("nextActionType", row.beforeType);
+        before.put("dashboardBucket", row.beforeBucket);
         Map<String, Object> after = new LinkedHashMap<String, Object>();
         after.put("description", row.afterDescription);
         after.put("scheduledDate", row.afterDate);
         after.put("status", row.afterStatus);
+        after.put("nextActionType", row.afterType);
+        if (row.actionNextId == 0) {
+            after.put("nextActionTypeDefaulted", Boolean.valueOf(row.afterTypeDefaulted));
+        }
+        after.put("dashboardBucket", row.afterBucket);
         if (row.afterAttentionMode != null) {
             after.put("attentionMode", row.afterAttentionMode);
         }
         if (row.afterEstimateMinutes != null) {
             after.put("estimateMinutes", row.afterEstimateMinutes);
+        }
+        if (row.afterNotesLength != null) {
+            after.put("notesLength", row.afterNotesLength);
         }
         map.put("before", row.actionNextId == 0 ? null : before);
         if (row.detail != null) {

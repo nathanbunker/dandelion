@@ -90,3 +90,14 @@ it needs no change.
   `dandelion-close-out/SKILL.md`, identical bodies; `install.py verify` passes). The 2026-12-06 local
   edit to the installed Claude close-out (personal/recurring flow, "no next action" by default) is now
   in the source for both. Not yet verified end to end: production was still 5.30.1 without A-D.
+- 2026-12-07 (action 799269): A-D built in 5.30.3. `ProjectNextActionType.ALL`/`isValid`/`unknownMessage`
+  is the one validator (CloseOutService and McpApplyChangesService; errors list the 12 codes). Preview rows
+  carry `nextActionType` + `dashboardBucket` before/after (bucket from a transient copy for new and
+  rescheduled/unblocked rows; null once closed/cancelled), `nextActionTypeDefaulted` and `notesLength` on new
+  actions. Apply keeps the id fields and adds `rows` read back after flush/refresh. close_out_action,
+  apply_changes followUp and split_action newActions use the enum ("Defaults to WILL"). Brief adds
+  `nextActionType` + `dashboardBucket`. Tests: SessionRulesTest (codes + schema enums),
+  ActionSessionsPersistenceTest (type/bucket in preview and apply, bad type lists codes, brief). The 9
+  persistence tests that fail on a `--no-data` schema (agent registry, Gmail prep fixtures, a lock race)
+  fail identically without this change. Deployed locally and staged for production; still to verify end to
+  end after the production deploy: one close-out with a MIGHT successor.

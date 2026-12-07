@@ -1228,6 +1228,92 @@ public class ActionSessionsPersistenceTest {
         assertFalse(preview(bad).isOk());
     }
 
+    @Test
+    public void previewAndApplyShowEachRowsTypeAndBucket() throws Exception {
+        int closed = action(PROJECT_ID, "draft plan", today(), null, null);
+        int moved = action(PROJECT_ID, "tidy notes", today(), null, null);
+        CloseOutService.Request request = closeOut(closed);
+        request.successors.get(0).actionType = "MIGHT";
+        CloseOutService.SuccessorSpec plain = new CloseOutService.SuccessorSpec();
+        plain.description = "Send the plan";
+        request.successors.add(plain);
+        CloseOutService.ChangeSpec reschedule = change(moved, "reschedule");
+        reschedule.scheduledDate = today().plusDays(3);
+        request.changes.add(reschedule);
+        CloseOutService.Plan plan = preview(request);
+        assertTrue(plan.errors.toString(), plan.isOk());
+
+        Map<String, Object> closedRow = CloseOutService.rowMap(plan.rows.get(0));
+        assertEquals("WILL", ((Map<?, ?>) closedRow.get("before")).get("nextActionType"));
+        assertTrue(((Map<?, ?>) closedRow.get("before")).containsKey("dashboardBucket"));
+        assertNull("closed: no bucket", ((Map<?, ?>) closedRow.get("after")).get("dashboardBucket"));
+        Map<?, ?> movedAfter = (Map<?, ?>) CloseOutService.rowMap(plan.rows.get(1)).get("after");
+        assertEquals("WILL", movedAfter.get("nextActionType"));
+        assertNotNull(movedAfter.get("dashboardBucket"));
+        Map<?, ?> might = (Map<?, ?>) CloseOutService.rowMap(plan.rows.get(2)).get("after");
+        assertEquals("MIGHT", might.get("nextActionType"));
+        assertEquals(Boolean.FALSE, might.get("nextActionTypeDefaulted"));
+        assertEquals(Integer.valueOf("Brief: start at section 2".length()), might.get("notesLength"));
+        assertNotNull(might.get("attentionMode"));
+        Map<?, ?> defaulted = (Map<?, ?>) CloseOutService.rowMap(plan.rows.get(3)).get("after");
+        assertEquals("WILL", defaulted.get("nextActionType"));
+        assertEquals(Boolean.TRUE, defaulted.get("nextActionTypeDefaulted"));
+        assertEquals(Integer.valueOf(0), defaulted.get("notesLength"));
+
+        confirm(request, plan);
+        Map<String, Object> result = apply(request, null);
+        assertEquals(Integer.valueOf(closed), result.get("closedActionNextId"));
+        List<?> ids = (List<?>) result.get("successorActionNextIds");
+        assertEquals(2, ids.size());
+        assertTrue(((List<?>) result.get("changedActionNextIds")).contains(Integer.valueOf(moved)));
+        List<?> rows = (List<?>) result.get("rows");
+        assertEquals("closed + rescheduled + 2 new", 4, rows.size());
+        Map<?, ?> closedAfter = (Map<?, ?>) rows.get(0);
+        assertEquals("C", closedAfter.get("status"));
+        assertNull(closedAfter.get("dashboardBucket"));
+        Map<?, ?> movedRow = (Map<?, ?>) rows.get(1);
+        assertEquals(today().plusDays(3).toString(), movedRow.get("scheduledDate"));
+        assertEquals(asOf(moved), movedRow.get("asOf"));
+        assertEquals(movedAfter.get("dashboardBucket"), movedRow.get("dashboardBucket"));
+        Map<?, ?> mightRow = (Map<?, ?>) rows.get(2);
+        assertEquals(ids.get(0), mightRow.get("actionNextId"));
+        assertEquals("new next action", mightRow.get("role"));
+        assertEquals("MIGHT", mightRow.get("nextActionType"));
+        assertEquals(might.get("dashboardBucket"), mightRow.get("dashboardBucket"));
+        assertEquals(today().plusDays(1).toString(), mightRow.get("scheduledDate"));
+        assertEquals("R", mightRow.get("status"));
+        assertEquals(Integer.valueOf(20), mightRow.get("estimateMinutes"));
+        assertEquals("the asOf in the database", asOf(((Integer) ids.get(0)).intValue()), mightRow.get("asOf"));
+        assertEquals("MIGHT", string("select next_action_type from action_next where action_next_id = " + ids.get(0)));
+        assertEquals("WILL", ((Map<?, ?>) rows.get(3)).get("nextActionType"));
+    }
+
+    @Test
+    public void unknownSuccessorTypeIsAnErrorListingTheValidCodes() throws Exception {
+        int closed = action(PROJECT_ID, "draft plan", today(), null, null);
+        CloseOutService.Request request = closeOut(closed);
+        request.successors.get(0).actionType = "Might";
+        CloseOutService.Plan plan = preview(request);
+        assertFalse(plan.isOk());
+        assertTrue(plan.errors.toString(), plan.errors.get(0).startsWith("Unknown action type \"Might\". Use one of: WILL,"));
+        assertTrue(plan.errors.get(0).contains("GOAL") && plan.errors.get(0).contains("OVERDUE_TO"));
+        request.successors.get(0).actionType = "GOAL";
+        assertTrue(preview(request).errors.toString(), preview(request).isOk());
+    }
+
+    @Test
+    public void briefShowsTheActionsTypeAndBucket() throws Exception {
+        final int id = action(PROJECT_ID, "draft plan", today(), null, null);
+        exec("update action_next set next_action_type = 'MIGHT' where action_next_id = " + id);
+        Map<String, Object> map = request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                return commandService.actionMap(session, webUser, (ActionNext) session.get(ActionNext.class, id));
+            }
+        });
+        assertEquals("MIGHT", map.get("nextActionType"));
+        assertTrue(map.containsKey("dashboardBucket"));
+    }
+
     private List<Integer> readyIds() {
         Map<String, Object> bar = request(new Work<Map<String, Object>>() {
             public Map<String, Object> run(Session session, WebUser webUser) {

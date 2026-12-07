@@ -20,6 +20,31 @@ public class ProjectNextActionType implements java.io.Serializable {
   public static String WAITING = "WAITING";
   public static String OVERDUE_TO = "OVERDUE_TO";
 
+  /**
+   * Every type code an agent may set, in schema order. One list for the close-out, apply_changes
+   * and the MCP schemas, so they can't drift apart.
+   */
+  public static final String[] ALL = { "WILL", "WILL_CONTACT", "WILL_MEET", "REVIEW", "DOCUMENT",
+      "WILL_FOLLOW_UP", "MIGHT", "WOULD_LIKE_TO", "COMMITTED_TO", "GOAL", "WAITING", "OVERDUE_TO" };
+
+  /** True when value is one of {@link #ALL} (case-sensitive). */
+  public static boolean isValid(String value) {
+    if (value == null) {
+      return false;
+    }
+    for (String code : ALL) {
+      if (code.equals(value)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The error for an unknown type, listing the valid codes. */
+  public static String unknownMessage(String value) {
+    return "Unknown action type \"" + value + "\". Use one of: " + String.join(", ", ALL) + ".";
+  }
+
   public static String getLabel(String projectNextActionType) {
     if (projectNextActionType.equals(WILL)) {
       return "Will";

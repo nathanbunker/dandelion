@@ -87,6 +87,8 @@ public class SessionCommandService {
         map.put("actionNextId", Integer.valueOf(action.getActionNextId()));
         map.put("description", action.getNextDescription());
         map.put("status", action.getNextActionStatusString());
+        map.put("nextActionType", action.getNextActionType());
+        map.put("dashboardBucket", CloseOutService.bucketOf(webUser, action));
         map.put("scheduledDate", action.getNextActionDate() == null ? null
                 : webUser.toLocalDate(action.getNextActionDate()).toString());
         map.put("asOf", McpActionContextSupport.toIso(action.getNextChangeDate()));

@@ -14,6 +14,7 @@ import org.openimmunizationsoftware.pt.api.v1.mcp.McpSchema;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpTool;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpToolContext;
 import org.openimmunizationsoftware.pt.api.v1.mcp.McpToolException;
+import org.openimmunizationsoftware.pt.model.ProjectNextActionType;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -41,9 +42,14 @@ public class CloseOutActionTool implements McpTool {
                 + "{op: rewrite, description} | {op: reschedule, scheduledDate} | {op: cancel, reason?} | "
                 + "{op: merge, survivorActionNextId, survivorAsOf, combinedDescription}. Each change needs that "
                 + "action's asOf. mode=preview (default) writes nothing and returns every affected row before/after, "
-                + "including linked twins and actions this unblocks, plus confirmRows. Show it to the person; after "
+                + "including linked twins and actions this unblocks, plus confirmRows. Each before/after shows "
+                + "nextActionType and dashboardBucket (null once closed); a new action with no type shows WILL "
+                + "with nextActionTypeDefaulted: true. Show it to the person; after "
                 + "they confirm, call again with mode=apply and the same fields plus confirmRows. Apply is one "
-                + "transaction: if any listed row changed since the preview, nothing is applied. Template roots "
+                + "transaction: if any listed row changed since the preview, nothing is applied. Apply returns "
+                + "the ids plus rows: each written row's after-state read back (actionNextId, role, asOf, "
+                + "description, nextActionType, dashboardBucket, scheduledDate, status, estimateMinutes, "
+                + "attentionMode), so no separate read is needed to confirm it. Template roots "
                 + "and template-generated actions other than the one being closed are read-only here. "
                 + "durationMinutes is optional and normally omitted (agents record no time). "
                 + "Writing a next action (successors[].description, a rewrite's description, a merge's "
@@ -64,7 +70,9 @@ public class CloseOutActionTool implements McpTool {
                 "description", McpSchema.string(ActionDescriptionGuide.DESCRIPTION_HINT),
                 "scheduledDate", McpSchema.string("yyyy-MM-dd, today or later; omit for undated."),
                 "notes", McpSchema.string("The brief for whoever does it."),
-                "nextActionType", McpSchema.string("Optional action type, default WILL."),
+                "nextActionType", McpSchema.stringEnum("Sets the dashboard bucket: MIGHT for if-there's-room "
+                        + "work, COMMITTED_TO for must-do-that-day. Omit for WILL (the preview then shows "
+                        + "nextActionTypeDefaulted: true).", ProjectNextActionType.ALL),
                 "estimateMinutes", McpSchema.integer(ActionDescriptionGuide.ESTIMATE_HINT),
                 "attentionMode", McpSchema.stringEnum("FOCUS or CONCURRENT; omit to take the closed action's "
                         + "mode.", "FOCUS", "CONCURRENT")), "description");

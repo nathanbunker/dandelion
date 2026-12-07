@@ -151,13 +151,7 @@ public class ApplyChangesTool implements McpTool {
                                 "For create_project: optional project handle; defaults to a handle from name."),
                         "description", McpSchema.string("Action description. For a new action: "
                                 + ActionDescriptionGuide.DESCRIPTION_HINT),
-                        "nextActionType", McpSchema.stringEnum(null,
-                                ProjectNextActionType.WILL, ProjectNextActionType.WILL_CONTACT,
-                                ProjectNextActionType.WILL_MEET, ProjectNextActionType.WILL_REVIEW,
-                                ProjectNextActionType.WILL_DOCUMENT, ProjectNextActionType.WILL_FOLLOW_UP,
-                                ProjectNextActionType.MIGHT, ProjectNextActionType.WOULD_LIKE_TO,
-                                ProjectNextActionType.COMMITTED_TO, ProjectNextActionType.GOAL,
-                                ProjectNextActionType.WAITING, ProjectNextActionType.OVERDUE_TO),
+                        "nextActionType", McpSchema.stringEnum(null, ProjectNextActionType.ALL),
                         "scheduledDate", McpSchema.string("yyyy-MM-dd, or null to clear."),
                         "deadlineDate", McpSchema.string("yyyy-MM-dd, or null to clear."),
                         "targetDate", McpSchema.string("yyyy-MM-dd, or null to clear."),
@@ -204,7 +198,7 @@ public class ApplyChangesTool implements McpTool {
                                         + "weekly reports."),
                         "followUp", McpSchema.object(McpSchema.properties(
                                 "description", McpSchema.string(ActionDescriptionGuide.DESCRIPTION_HINT),
-                                "nextActionType", McpSchema.string("Defaults to W (will)."),
+                                "nextActionType", McpSchema.stringEnum("Defaults to WILL.", ProjectNextActionType.ALL),
                                 "scheduledDate", McpSchema.string("yyyy-MM-dd."),
                                 "deadlineDate", McpSchema.string("yyyy-MM-dd."),
                                 "targetDate", McpSchema.string("yyyy-MM-dd."),
@@ -216,7 +210,8 @@ public class ApplyChangesTool implements McpTool {
                         "newActions", McpSchema.array("For split_action: the replacement actions.",
                                 McpSchema.object(McpSchema.properties(
                                         "description", McpSchema.string(null),
-                                        "nextActionType", McpSchema.string(null),
+                                        "nextActionType", McpSchema.stringEnum("Defaults to the split "
+                                                + "action's type.", ProjectNextActionType.ALL),
                                         "scheduledDate", McpSchema.string(null),
                                         "estimateMinutes", McpSchema.integer(null),
                                         "linkUrl", McpSchema.string(null),

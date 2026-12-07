@@ -15,7 +15,10 @@ import java.util.List;
 
 import org.junit.Test;
 import org.openimmunizationsoftware.pt.api.common.SessionClientScope;
+import org.openimmunizationsoftware.pt.api.v1.mcp.tools.ApplyChangesTool;
+import org.openimmunizationsoftware.pt.api.v1.mcp.tools.CloseOutActionTool;
 import org.openimmunizationsoftware.pt.model.ActionSession;
+import org.openimmunizationsoftware.pt.model.ProjectNextActionType;
 import org.openimmunizationsoftware.pt.model.WebApiClient;
 
 /** Rules of the Action Sessions feature that need no database. */
@@ -250,6 +253,47 @@ public class SessionRulesTest {
         assertEquals(30, request.successors.get(0).estimateOrDefault());
         assertNull(request.successors.get(1).estimateMinutes);
         assertEquals(20, request.successors.get(1).estimateOrDefault());
+    }
+
+    @Test
+    public void oneSetOfTwelveTypeCodesInTheValidatorAndEverySchema() {
+        assertEquals(12, ProjectNextActionType.ALL.length);
+        for (String code : ProjectNextActionType.ALL) {
+            assertTrue(code, ProjectNextActionType.isValid(code));
+        }
+        assertFalse(ProjectNextActionType.isValid("Might"));
+        assertFalse(ProjectNextActionType.isValid("W"));
+        assertFalse(ProjectNextActionType.isValid(null));
+        assertTrue(ProjectNextActionType.unknownMessage("M").startsWith("Unknown action type \"M\". Use one of: WILL, "));
+
+        java.util.List<String> all = java.util.Arrays.asList(ProjectNextActionType.ALL);
+        String closeOut = toJson(new CloseOutActionTool().getInputSchema());
+        String apply = toJson(new ApplyChangesTool().getInputSchema());
+        assertFalse("the old wrong default is gone", apply.contains("Defaults to W (will)"));
+        assertTrue(apply.contains("Defaults to WILL."));
+        // close_out_action successors, and apply_changes item, followUp and newActions: four enums of all 12.
+        assertEquals(1, count(closeOut, enumJson(all)));
+        assertEquals(3, count(apply, enumJson(all)));
+    }
+
+    private static String toJson(Object value) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(value);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String enumJson(java.util.List<String> values) {
+        return "\"enum\":" + toJson(values);
+    }
+
+    private static int count(String text, String part) {
+        int n = 0;
+        for (int i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) {
+            n++;
+        }
+        return n;
     }
 
     @Test

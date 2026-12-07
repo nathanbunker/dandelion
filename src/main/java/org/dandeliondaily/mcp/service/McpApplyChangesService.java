@@ -325,7 +325,7 @@ public class McpApplyChangesService {
         String actionType = item.hasNonNull("nextActionType") ? item.get("nextActionType").asText()
                 : ProjectNextActionType.WILL;
         if (!isValidActionType(actionType)) {
-            pc.error = "Invalid nextActionType \"" + actionType + "\".";
+            pc.error = "Invalid nextActionType \"" + actionType + "\". Use one of: " + validTypes() + ".";
             return;
         }
         pc.project = project;
@@ -515,7 +515,7 @@ public class McpApplyChangesService {
             pc.hasActionType = true;
             String type = item.get("nextActionType").asText();
             if (!isValidActionType(type)) {
-                pc.error = "Invalid nextActionType \"" + type + "\".";
+                pc.error = "Invalid nextActionType \"" + type + "\". Use one of: " + validTypes() + ".";
                 return;
             }
             pc.actionType = type;
@@ -676,7 +676,7 @@ public class McpApplyChangesService {
             String type = newActionNode.hasNonNull("nextActionType") ? newActionNode.get("nextActionType").asText()
                     : pc.action.getNextActionType();
             if (!isValidActionType(type)) {
-                pc.error = "Invalid nextActionType \"" + type + "\" in newActions.";
+                pc.error = "Invalid nextActionType \"" + type + "\" in newActions. Use one of: " + validTypes() + ".";
                 return;
             }
             spec.actionType = type;
@@ -1344,18 +1344,11 @@ public class McpApplyChangesService {
     // ---- shared helpers ----
 
     private boolean isValidActionType(String value) {
-        return ProjectNextActionType.WILL.equals(value)
-                || ProjectNextActionType.WILL_CONTACT.equals(value)
-                || ProjectNextActionType.WILL_MEET.equals(value)
-                || ProjectNextActionType.WILL_REVIEW.equals(value)
-                || ProjectNextActionType.WILL_DOCUMENT.equals(value)
-                || ProjectNextActionType.WILL_FOLLOW_UP.equals(value)
-                || ProjectNextActionType.MIGHT.equals(value)
-                || ProjectNextActionType.WOULD_LIKE_TO.equals(value)
-                || ProjectNextActionType.COMMITTED_TO.equals(value)
-                || ProjectNextActionType.GOAL.equals(value)
-                || ProjectNextActionType.WAITING.equals(value)
-                || ProjectNextActionType.OVERDUE_TO.equals(value);
+        return ProjectNextActionType.isValid(value);
+    }
+
+    private static String validTypes() {
+        return String.join(", ", ProjectNextActionType.ALL);
     }
 
     private static String projectName(Session session, ActionNext action) {
