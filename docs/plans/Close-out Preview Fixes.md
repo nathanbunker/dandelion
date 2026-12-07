@@ -83,3 +83,10 @@ it needs no change.
    defaulted flag, bad type lists valid codes, apply rows carry asOf and type). One release (5.30.x).
 2. Skills E, installed with `update.ps1`, then one close-out run with a MIGHT successor to verify the
    preview and apply show it.
+
+## Progress
+
+- 2026-12-07 (action 799270): E written and installed (Claude `close-out.md` and Codex
+  `dandelion-close-out/SKILL.md`, identical bodies; `install.py verify` passes). The 2026-12-06 local
+  edit to the installed Claude close-out (personal/recurring flow, "no next action" by default) is now
+  in the source for both. Not yet verified end to end: production was still 5.30.1 without A-D.
