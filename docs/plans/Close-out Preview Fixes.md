@@ -111,4 +111,5 @@ it needs no change.
   complete_action followUp descriptions carry the shared "most actions end with no next action" rule
   (`CloseOutActionTool.NEXT_ACTION_BALANCE`). Claude and Codex close-out step 2 now name the brief fields;
   installed with update.ps1 (`install.py verify` passes). Not changed: create_action / split_action still
-  default personal estimates to 20. 5.30.4 deployed locally and staged for production.
+  default personal estimates to 20. 5.30.4 deployed to production 2026-12-07 (no migration); the brief
+  on production shows the new fields (this action: billable true, templateManaged false).
