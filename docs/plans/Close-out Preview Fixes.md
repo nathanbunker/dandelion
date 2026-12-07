@@ -101,3 +101,6 @@ it needs no change.
   persistence tests that fail on a `--no-data` schema (agent registry, Gmail prep fixtures, a lock race)
   fail identically without this change. Deployed locally and staged for production; still to verify end to
   end after the production deploy: one close-out with a MIGHT successor.
+- 2026-12-07: 5.30.3 deployed to production (no migration). A production close-out preview on 799269
+  (not applied) showed type and bucket before/after, MIGHT -> "Might", and an omitted type as WILL with
+  `nextActionTypeDefaulted: true`. The apply `rows` are covered by tests; first real close-out will show them.
