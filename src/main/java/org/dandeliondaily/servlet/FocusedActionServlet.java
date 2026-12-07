@@ -657,7 +657,7 @@ public class FocusedActionServlet extends ClientServlet {
             boolean current = queued.getActionNextId() == currentId;
             LocalDate date = toLocalDate(queued.getNextActionDate(), webUser);
             boolean overdue = date != null && date.isBefore(today);
-            FocusActionPickerRenderer.Row row = buildPickerRow(dataSession, queued, minutesToday, current, false,
+            FocusActionPickerRenderer.Row row = buildPickerRow(dataSession, appReq.getWebUser(), queued, minutesToday, current, false,
                     overdue ? formatShortDate(date) : "");
             allRows.add(row);
             if (queued.isConcurrent() && !current) {
@@ -670,7 +670,7 @@ public class FocusedActionServlet extends ClientServlet {
             (overdue ? overdueRows : todayRows).add(row);
         }
         for (ActionNext meeting : overdueMeetings) {
-            overdueRows.add(buildPickerRow(dataSession, meeting, minutesToday, meeting.getActionNextId() == currentId,
+            overdueRows.add(buildPickerRow(dataSession, appReq.getWebUser(), meeting, minutesToday, meeting.getActionNextId() == currentId,
                     true, formatShortDate(toLocalDate(meeting.getNextActionDate(), webUser))));
         }
 
@@ -733,7 +733,7 @@ public class FocusedActionServlet extends ClientServlet {
                 buildProjectRows(dataSession, webUser, actions.getLater(), minutesToday, currentId, true)));
         groups.add(new FocusActionPickerRenderer.Group("Done today",
                 buildProjectRows(dataSession, webUser, actions.getDoneToday(), minutesToday, currentId, false), true));
-        return new FocusedActionPageRenderer.ProjectData(getActionProjectDisplayName(dataSession, currentAction),
+        return new FocusedActionPageRenderer.ProjectData(getActionProjectDisplayName(dataSession, appReq.getWebUser(), currentAction),
                 groups, actions.getOverdue().size(), actions.getToday().size(), actions.getTomorrow().size(),
                 actions.getLater().size());
     }
@@ -743,13 +743,13 @@ public class FocusedActionServlet extends ClientServlet {
         List<FocusActionPickerRenderer.Row> rows = new ArrayList<FocusActionPickerRenderer.Row>();
         for (ActionNext action : actions) {
             boolean meeting = ProjectNextActionType.WILL_MEET.equals(action.getNextActionType());
-            rows.add(buildPickerRow(dataSession, action, minutesToday, action.getActionNextId() == currentId, meeting,
+            rows.add(buildPickerRow(dataSession, webUser, action, minutesToday, action.getActionNextId() == currentId, meeting,
                     showDate ? formatShortDate(toLocalDate(action.getNextActionDate(), webUser)) : ""));
         }
         return rows;
     }
 
-    private FocusActionPickerRenderer.Row buildPickerRow(Session dataSession, ActionNext action,
+    private FocusActionPickerRenderer.Row buildPickerRow(Session dataSession, WebUser webUser, ActionNext action,
             Map<Integer, Integer> minutesToday, boolean current, boolean meeting, String whenLabel) {
         String description = n(action.getNextDescription());
         if (description.length() == 0) {
@@ -757,7 +757,7 @@ public class FocusedActionServlet extends ClientServlet {
         }
         Integer minutes = minutesToday.get(Integer.valueOf(action.getActionNextId()));
         return new FocusActionPickerRenderer.Row(action.getActionNextId(),
-                getActionProjectDisplayName(dataSession, action), description, action.getNextTimeEstimate(),
+                getActionProjectDisplayName(dataSession, webUser, action), description, action.getNextTimeEstimate(),
                 minutes == null ? 0 : minutes.intValue(), whenLabel, current, meeting)
                 .withRecurring(FocusProjectActionsService.isRecurring(action))
                 .withProjectIcon(projectIcon(action))
@@ -1007,13 +1007,13 @@ public class FocusedActionServlet extends ClientServlet {
         for (FocusMeetingService.TodayMeeting meeting : meetings) {
             ActionNext action = meeting.getAction();
             if (!meeting.isTimed()) {
-                rows.add(buildPickerRow(appReq.getDataSession(), action, minutesToday,
+                rows.add(buildPickerRow(appReq.getDataSession(), webUser, action, minutesToday,
                         action.getActionNextId() == currentId, true, "no time"));
                 continue;
             }
             String startLabel = formatMeetingTime(meeting.getStartEpochMs().longValue(), webUser);
             String endLabel = formatMeetingTime(meeting.getEndEpochMs().longValue(), webUser);
-            rows.add(buildPickerRow(appReq.getDataSession(), action, minutesToday,
+            rows.add(buildPickerRow(appReq.getDataSession(), webUser, action, minutesToday,
                     action.getActionNextId() == currentId, true, startLabel + "\u2013" + endLabel)
                     .withMeetingTimes(meeting.getStartEpochMs(), meeting.getEndEpochMs(), startLabel, endLabel)
                     .withJoinUrl(meeting.getJoinUrl()));
@@ -1037,7 +1037,7 @@ public class FocusedActionServlet extends ClientServlet {
             arc.put("startLabel", formatMeetingTime(meeting.getStartEpochMs().longValue(), appReq.getWebUser()));
             arc.put("endLabel", formatMeetingTime(meeting.getEndEpochMs().longValue(), appReq.getWebUser()));
             arc.put("joinUrl", meeting.getJoinUrl());
-            arc.put("projectName", getActionProjectDisplayName(appReq.getDataSession(), meeting.getAction()));
+            arc.put("projectName", getActionProjectDisplayName(appReq.getDataSession(), appReq.getWebUser(), meeting.getAction()));
             arc.put("projectIcon", projectIcon(meeting.getAction()));
             arcs.add(arc);
         }
@@ -1066,7 +1066,7 @@ public class FocusedActionServlet extends ClientServlet {
             }
             Integer minutes = minutesToday.get(slotId);
             slots.add(new FocusedActionPageRenderer.SwitchSlot(item.getActionNextId(),
-                    getActionProjectDisplayName(dataSession, item), description,
+                    getActionProjectDisplayName(dataSession, appReq.getWebUser(), item), description,
                     minutes == null ? 0 : minutes.intValue(),
                     item.getNextActionStatus() == ProjectNextActionStatus.COMPLETED,
                     item.getActionNextId() == currentId).withProjectIcon(projectIcon(item)));

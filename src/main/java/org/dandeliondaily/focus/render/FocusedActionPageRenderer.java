@@ -12,6 +12,7 @@ import org.dandeliondaily.shared.render.ActionThreadView;
 import org.dandeliondaily.shared.service.ActionNotNowService;
 import org.dandeliondaily.shared.service.ActionThreadService;
 import org.openimmunizationsoftware.pt.AppReq;
+import org.openimmunizationsoftware.pt.WorkspaceRegistry;
 import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
@@ -370,8 +371,11 @@ public class FocusedActionPageRenderer {
                 }
 
                 String projectName = action.getProject() == null ? ""
-                                : n(projectDisplayLabelService.buildDisplayName(appReq.getDataSession(),
-                                                action.getProject()));
+                                : n(projectDisplayLabelService.buildActionDisplayName(appReq.getDataSession(),
+                                                action, appReq.getWebUser() == null ? null
+                                                                : WorkspaceRegistry.getWorkspaceIdForWebUserId(
+                                                                                appReq.getDataSession(),
+                                                                                appReq.getWebUser().getWebUserId())));
                 String descriptionForDisplay = action.getNextDescriptionForDisplay(null);
                 String projectIcon = action.getProject() == null ? "" : n(action.getProject().getProjectIcon()).trim();
 

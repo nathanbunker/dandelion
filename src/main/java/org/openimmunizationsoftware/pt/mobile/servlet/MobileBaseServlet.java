@@ -241,7 +241,7 @@ public abstract class MobileBaseServlet extends ClientServlet {
         out.println("</script>");
 
         String popupTitle = action.getNextDescriptionForDisplay(action.getContact());
-        String projectLabel = dataSession == null ? "" : getActionProjectDisplayName(dataSession, action);
+        String projectLabel = dataSession == null ? "" : getActionProjectDisplayName(dataSession, webUser, action);
         String projectIcon = action.getProject() != null ? action.getProject().getProjectIcon() : "";
         boolean hasProjectIcon = projectIcon != null && projectIcon.trim().length() > 0;
         projectLabel = hasProjectIcon ? projectIcon.trim() : projectLabel;

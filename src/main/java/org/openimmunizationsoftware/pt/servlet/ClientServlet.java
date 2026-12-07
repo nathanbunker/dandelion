@@ -23,6 +23,7 @@ import org.hibernate.Query;
 import org.hibernate.Session;
 import org.openimmunizationsoftware.pt.AppReq;
 import org.openimmunizationsoftware.pt.SoftwareVersion;
+import org.openimmunizationsoftware.pt.WorkspaceRegistry;
 import org.openimmunizationsoftware.pt.manager.TimeEntry;
 import org.openimmunizationsoftware.pt.manager.TimeTracker;
 import org.openimmunizationsoftware.pt.model.BillCode;
@@ -54,6 +55,30 @@ public class ClientServlet extends HttpServlet {
 
   protected String getActionProjectDisplayName(Session dataSession, ActionNext action) {
     return getActionProjectDisplayNameStatic(dataSession, action);
+  }
+
+  /**
+   * The action's project label as the viewer sees it: for a linked-project
+   * (shared) action in the viewer's private workspace this is
+   * "Private / Shared", the same label the dashboard shows. With no viewer it
+   * falls back to the project's own label, so a shared workspace's members
+   * never see a private project's name.
+   */
+  protected static String getActionProjectDisplayNameStatic(Session dataSession, WebUser webUser,
+      ActionNext action) {
+    if (action == null) {
+      return "";
+    }
+    if (dataSession == null || webUser == null) {
+      return getActionProjectDisplayNameStatic(dataSession, action);
+    }
+    Integer privateWorkspaceId = WorkspaceRegistry.getWorkspaceIdForWebUserId(dataSession,
+        webUser.getWebUserId());
+    return projectDisplayLabelService.buildActionDisplayName(dataSession, action, privateWorkspaceId);
+  }
+
+  protected String getActionProjectDisplayName(Session dataSession, WebUser webUser, ActionNext action) {
+    return getActionProjectDisplayNameStatic(dataSession, webUser, action);
   }
 
   private static final long serialVersionUID = 8641751774755499569L;
