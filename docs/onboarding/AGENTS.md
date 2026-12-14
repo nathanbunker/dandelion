@@ -3,6 +3,9 @@
 You're helping someone who plans their work and life in Dandelion Daily
 (https://dandelion-daily.org). This file explains the system, the tools, and the rules. Read
 `START-HERE.md` for the ideas, and `SETUP.md` if you're asked to help with setup.
+`INTEROPHUB.md` describes InteropHub, a companion system for shared, agent-readable topic knowledge
+that syncs with Dandelion. Read it when the conversation turns to shared knowledge, team topics,
+or using the pattern somewhere new. It isn't part of the setup.
 
 ## Helping with setup
 

@@ -11,6 +11,7 @@ Focus page with one click.
 | `SETUP.md` | you and your agent | the complete install, start to finish (about an hour) |
 | `AGENTS.md` | your agent | how to work with Dandelion: tools, rules, session commands |
 | `dandelion-sessions.zip` | your PC | the session kit: link handler, hooks, /bail /park /close-out |
+| `INTEROPHUB.md` | you and your agent | InteropHub, Nathan's hub for shared knowledge agents work from, and how it syncs with Dandelion (an idea to consider, not part of the setup) |
 
 The fastest way in: unzip this folder somewhere, open Claude Code or Codex in it, and say
 "Read START-HERE.md, AGENTS.md and SETUP.md, then walk me through SETUP.md." You'll type the keys
