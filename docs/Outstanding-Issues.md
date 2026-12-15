@@ -16,3 +16,20 @@ must be disabled unless an explicit local/dev flag is set, so it can never be en
 production. InteropHub's dev-mode magic-link bypass (the `interophub-dev-signin` skill) is a model
 to follow. Once it exists, document it here or in `docs/MCP-Codex-Setup.md`, and consider a
 matching skill.
+
+## OI-4: Passwords written to access logs by GET sign-ins (fix needed)
+
+*Logged 2026-12-15.* Tomcat's access log on the local deploy has sign-ins recorded as
+`GET /dandelion/LoginServlet?username=...&password=...&action=Login`, with the password in plain
+text (seen on 12/04, 12/05, 12/06, 12/07 and 12/15). The login form itself is `method="POST"`, but
+`LoginServlet.doGet` accepts the same parameters, so whatever sends them as a query string (a
+browser or password-manager autofill, a bookmark, an old link) signs in and leaves the password in
+the log, browser history and any proxy logs. Production likely behaves the same; not yet checked.
+
+Fix wanted:
+- Refuse username/password sign-in on GET (redirect to the login page without signing in); only POST
+  may carry credentials.
+- Find what is sending the GET (check the browser's saved entries and the production access log).
+- Stop echoing the password back into the form's `value` attribute when a sign-in fails.
+- Scrub existing access logs (local and production) of `password=` values, and change the affected
+  password.
