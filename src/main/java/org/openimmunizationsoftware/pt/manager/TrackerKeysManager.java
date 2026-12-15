@@ -33,6 +33,8 @@ public class TrackerKeysManager {
   public static final String KEY_TRACK_TIME = "track.time";
   public static final String KEY_DISPLAY_SIZE = "display.size";
   public static final String KEY_DISPLAY_COLOR = "display.color";
+  /** Focus page theme: auto (follow the system), light or dark. */
+  public static final String KEY_DISPLAY_THEME = "display.theme";
   public static final String KEY_TIME_ZONE = "time.zone";
   public static final String KEY_DATE_DISPLAY_FORMAT = "date.display.format";
   public static final String KEY_DATE_ENTRY_FORMAT = "date.entry.format";

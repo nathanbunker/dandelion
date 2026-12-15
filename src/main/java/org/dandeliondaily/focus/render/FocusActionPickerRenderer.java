@@ -323,34 +323,34 @@ public class FocusActionPickerRenderer {
         }
 
         public void printStyles(PrintWriter out) {
-                out.println("  .fa-picker-filter { flex: 0 0 auto; padding: 8px 12px; border-bottom: 1px solid #e3e9e1; }");
-                out.println("  .fa-picker-filter-input { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #bfcdbb; border-radius: 6px; font: inherit; font-size: 14px; background: #fcfffb; }");
+                out.println("  .fa-picker-filter { flex: 0 0 auto; padding: 8px 12px; border-bottom: 1px solid var(--fa-bd-e3e9e1); }");
+                out.println("  .fa-picker-filter-input { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--fa-bd-bfcdbb); border-radius: 6px; font: inherit; font-size: 14px; background: var(--fa-bg-fcfffb); }");
                 out.println("  .fa-picker-group { margin-bottom: 10px; }");
-                out.println("  .fa-picker-group-title { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #6a7a68; margin: 4px 2px 4px; }");
-                out.println("  .fa-picker-row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; margin-bottom: 3px; border: 1px solid transparent; border-radius: 7px; color: #233423; text-decoration: none; }");
-                out.println("  .fa-picker-row:hover { background: #edf5ea; }");
-                out.println("  .fa-picker-row.fa-picker-active { background: #e3eee0; border-color: #7f9b7f; }");
-                out.println("  .fa-picker-current { border-color: #2a6f2a; background: #f1f8ee; }");
+                out.println("  .fa-picker-group-title { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fa-fg-6a7a68); margin: 4px 2px 4px; }");
+                out.println("  .fa-picker-row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; margin-bottom: 3px; border: 1px solid transparent; border-radius: 7px; color: var(--fa-fg-233423); text-decoration: none; }");
+                out.println("  .fa-picker-row:hover { background: var(--fa-bg-edf5ea); }");
+                out.println("  .fa-picker-row.fa-picker-active { background: var(--fa-bg-e3eee0); border-color: var(--fa-bd-7f9b7f); }");
+                out.println("  .fa-picker-current { border-color: var(--fa-bd-2a6f2a); background: var(--fa-bg-f1f8ee); }");
                 out.println("  .fa-picker-icon { flex: 0 0 22px; text-align: center; font-size: 18px; line-height: 1; }");
                 out.println("  .fa-picker-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }");
-                out.println("  .fa-picker-project { font-size: 11px; letter-spacing: .03em; text-transform: uppercase; color: #4a6350; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }");
+                out.println("  .fa-picker-project { font-size: 11px; letter-spacing: .03em; text-transform: uppercase; color: var(--fa-fg-4a6350); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }");
                 out.println("  .fa-picker-desc { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }");
-                out.println("  .fa-picker-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; color: #5b6b58; }");
+                out.println("  .fa-picker-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; color: var(--fa-fg-5b6b58); }");
                 out.println("  .fa-picker-when { font-weight: 600; }");
-                out.println("  .fa-picker-tag { display: inline-block; padding: 0 5px; border-radius: 4px; background: #e6ece4; color: #3d553d; font-size: 10px; font-weight: 700; letter-spacing: .04em; }");
-                out.println("  .fa-picker-tag-current { background: #2f8c2f; color: #fff; }");
-                out.println("  .fa-picker-tag-recurring { background: #efe9f6; color: #5a4380; }");
-                out.println("  .fa-picker-meeting .fa-picker-tag { background: #e4e9f3; color: #34466b; }");
-                out.println("  .fa-picker-rel { color: #34466b; }");
+                out.println("  .fa-picker-tag { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--fa-bg-e6ece4); color: var(--fa-fg-3d553d); font-size: 10px; font-weight: 700; letter-spacing: .04em; }");
+                out.println("  .fa-picker-tag-current { background: var(--fa-bg-2f8c2f); color: var(--fa-fg-ffffff); }");
+                out.println("  .fa-picker-tag-recurring { background: var(--fa-bg-efe9f6); color: var(--fa-fg-5a4380); }");
+                out.println("  .fa-picker-meeting .fa-picker-tag { background: var(--fa-bg-e4e9f3); color: var(--fa-fg-34466b); }");
+                out.println("  .fa-picker-rel { color: var(--fa-fg-34466b); }");
                 out.println("  .fa-picker-dim { opacity: 0.55; }");
-                out.println("  .fa-picker-dim .fa-picker-rel { color: #5b6b58; }");
-                out.println("  .fa-picker-live { background: #e8eef9; border-color: #5b7bc4; }");
-                out.println("  .fa-picker-live .fa-picker-rel { font-weight: 700; color: #2a4f9e; }");
+                out.println("  .fa-picker-dim .fa-picker-rel { color: var(--fa-fg-5b6b58); }");
+                out.println("  .fa-picker-live { background: var(--fa-bg-e8eef9); border-color: var(--fa-bd-5b7bc4); }");
+                out.println("  .fa-picker-live .fa-picker-rel { font-weight: 700; color: var(--fa-fg-2a4f9e); }");
                 out.println("  .fa-picker-item { display: flex; align-items: center; gap: 6px; }");
                 out.println("  .fa-picker-item .fa-picker-row { flex: 1; min-width: 0; }");
-                out.println("  .fa-picker-join { flex: 0 0 auto; margin-bottom: 3px; padding: 5px 9px; border: 1px solid #5b7bc4; border-radius: 6px; background: #eef2fa; color: #2a4f9e; font-size: 12px; font-weight: 700; text-decoration: none; }");
-                out.println("  .fa-picker-join:hover { background: #dde6f6; }");
-                out.println("  .fa-picker-static { display: flex; flex-direction: column; padding: 4px 9px; color: #6a7a68; }");
+                out.println("  .fa-picker-join { flex: 0 0 auto; margin-bottom: 3px; padding: 5px 9px; border: 1px solid var(--fa-bd-5b7bc4); border-radius: 6px; background: var(--fa-bg-eef2fa); color: var(--fa-fg-2a4f9e); font-size: 12px; font-weight: 700; text-decoration: none; }");
+                out.println("  .fa-picker-join:hover { background: var(--fa-bg-dde6f6); }");
+                out.println("  .fa-picker-static { display: flex; flex-direction: column; padding: 4px 9px; color: var(--fa-fg-6a7a68); }");
                 out.println("  .fa-picker-static .fa-picker-desc { font-weight: 400; }");
         }
 

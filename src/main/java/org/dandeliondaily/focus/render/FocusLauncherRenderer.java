@@ -186,17 +186,17 @@ public class FocusLauncherRenderer {
         out.println("  .fa-launch[hidden] { display: none; }");
         out.println("  .fa-launch-menu { position: relative; display: inline-block; white-space: nowrap; }");
         out.println("  .fa-launch-caret { padding: 3px 5px; margin-left: -2px; }");
-        out.println("  .fa-launch-list { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 190px; background: #fff;"
-                + " border: 1px solid #a9bba6; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.12); padding: 4px; }");
+        out.println("  .fa-launch-list { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 190px; background: var(--fa-bg-ffffff);"
+                + " border: 1px solid var(--fa-bd-a9bba6); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.12); padding: 4px; }");
         out.println("  .fa-launch-list[hidden] { display: none; }");
         out.println("  .fa-launch-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px;"
                 + " font-size: 12.5px; cursor: pointer; border-radius: 4px; }");
-        out.println("  .fa-launch-item:hover { background: #e3eee0; }");
+        out.println("  .fa-launch-item:hover { background: var(--fa-bg-e3eee0); }");
         out.println("  .fa-small-btn[disabled] { opacity: .5; cursor: not-allowed; }");
         out.println("  .fa-resume-main { padding: 3px 12px; font-size: 12.5px; }");
         out.println("  a.fa-closeout-btn { text-decoration: none; display: inline-block; white-space: nowrap; }");
-        out.println("  .fa-agent-state { margin-top: 6px; font-size: 12.5px; color: #4a5d47; }");
-        out.println("  .fa-agent-failed { color: #9b2c1f; font-weight: 600; }");
+        out.println("  .fa-agent-state { margin-top: 6px; font-size: 12.5px; color: var(--fa-fg-4a5d47); }");
+        out.println("  .fa-agent-failed { color: var(--fa-fg-9b2c1f); font-weight: 600; }");
     }
 
     private static String button(String label, String onclick, boolean enabled, String title, boolean primary) {

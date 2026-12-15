@@ -4,6 +4,8 @@
  */
 package org.openimmunizationsoftware.pt.servlet;
 
+import org.dandeliondaily.focus.render.FocusThemeRenderer;
+
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
@@ -39,6 +41,7 @@ public class SettingsServlet extends ClientServlet {
 
   private static final String PARAM_ACTION = "action";
   private static final String PARAM_DISPLAY_COLOR = "displayColor";
+  private static final String PARAM_DISPLAY_THEME = "displayTheme";
   private static final String PARAM_DISPLAY_SIZE = "displaySize";
   private static final String PARAM_TIME_ZONE_USER = "timeZoneUser";
   private static final String PARAM_TIME_ZONE_APPLICATION = "timeZoneApplication";
@@ -122,6 +125,10 @@ public class SettingsServlet extends ClientServlet {
           if (request.getParameter(PARAM_DISPLAY_COLOR) != null) {
             TrackerKeysManager.saveKeyValue(TrackerKeysManager.KEY_DISPLAY_COLOR, webUser,
                 request.getParameter(PARAM_DISPLAY_COLOR), dataSession);
+          }
+          if (request.getParameter(PARAM_DISPLAY_THEME) != null) {
+            TrackerKeysManager.saveKeyValue(TrackerKeysManager.KEY_DISPLAY_THEME, webUser,
+                FocusThemeRenderer.normalize(request.getParameter(PARAM_DISPLAY_THEME)), dataSession);
           }
           String timeZoneUser = request.getParameter(PARAM_TIME_ZONE_USER);
           String timeZoneApplication = request.getParameter(PARAM_TIME_ZONE_APPLICATION);
@@ -300,6 +307,19 @@ public class SettingsServlet extends ClientServlet {
       if (selectedDisplayColor.startsWith("#")) {
         out.println("      <option value=\"" + h(selectedDisplayColor) + "\" selected>Custom ("
             + h(selectedDisplayColor) + ")</option>");
+      }
+      out.println("    </select></td>");
+      out.println("  </tr>");
+      String selectedTheme = FocusThemeRenderer.normalize(TrackerKeysManager.getUserKeyValueNoFallback(
+          TrackerKeysManager.KEY_DISPLAY_THEME, FocusThemeRenderer.THEME_AUTO, webUser, dataSession));
+      out.println("  <tr class=\"boxed\">");
+      out.println("    <th class=\"boxed\">Focus Theme</th>");
+      out.println("    <td class=\"boxed\"><select name=\"" + PARAM_DISPLAY_THEME + "\">");
+      String[][] themes = { { FocusThemeRenderer.THEME_AUTO, "Follow system" },
+          { FocusThemeRenderer.THEME_LIGHT, "Light" }, { FocusThemeRenderer.THEME_DARK, "Dark" } };
+      for (String[] theme : themes) {
+        out.println("      <option value=\"" + theme[0] + "\"" + (theme[0].equals(selectedTheme) ? " selected" : "")
+            + ">" + theme[1] + "</option>");
       }
       out.println("    </select></td>");
       out.println("  </tr>");

@@ -49,6 +49,7 @@ import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionType;
 import org.openimmunizationsoftware.pt.model.WebUser;
 import org.openimmunizationsoftware.pt.servlet.ClientServlet;
+import org.dandeliondaily.focus.render.FocusThemeRenderer;
 
 import org.dandeliondaily.focus.render.FocusLauncherRenderer;
 import org.dandeliondaily.sessions.service.ActionSessionService;
@@ -111,6 +112,10 @@ public class FocusedActionServlet extends ClientServlet {
             }
             if ("saveCurrentActionNotes".equals(action)) {
                 handleSaveCurrentActionNotes(appReq);
+                return;
+            }
+            if ("saveTheme".equals(action)) {
+                handleSaveTheme(appReq);
                 return;
             }
             if ("saveMeetingChime".equals(action)) {
@@ -952,6 +957,15 @@ public class FocusedActionServlet extends ClientServlet {
     }
 
     /** Saves the meeting-start sound picked in the Meetings drawer (a per-user tracker key). */
+    private void handleSaveTheme(AppReq appReq) throws Exception {
+        String theme = FocusThemeRenderer.normalize(appReq.getRequest().getParameter("theme"));
+        TrackerKeysManager.saveKeyValue(TrackerKeysManager.KEY_DISPLAY_THEME, appReq.getWebUser(), theme,
+                appReq.getDataSession());
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("theme", theme);
+        sendJsonResponse(appReq, true, "Saved", data);
+    }
+
     private void handleSaveMeetingChime(AppReq appReq) throws Exception {
         String chime = FocusMeetingService.normalizeChime(appReq.getRequest().getParameter("chime"));
         if (chime == null) {
@@ -1237,9 +1251,13 @@ public class FocusedActionServlet extends ClientServlet {
         PrintWriter out = appReq.getOut();
         TimeTracker timeTracker = appReq.getTimeTracker();
 
-        out.println("<html>");
+        String theme = TrackerKeysManager.getUserKeyValueNoFallback(TrackerKeysManager.KEY_DISPLAY_THEME,
+                FocusThemeRenderer.THEME_AUTO, appReq.getWebUser(), appReq.getDataSession());
+        out.println("<html" + FocusThemeRenderer.htmlAttribute(theme) + ">");
         out.println("  <head>");
         out.println("    <meta charset=\"UTF-8\">");
+        out.println("    <meta name=\"color-scheme\" content=\"light dark\">");
+        new FocusThemeRenderer().printHead(out);
         out.println("    <title>" + WebEscaper.escapeHtml(focusedPageTitle(appReq.getCompletingAction(),
                 timeTracker != null && timeTracker.isRunningClock() ? timeTracker.getTotalMinsBillableForDisplay() : null))
                 + "</title>");

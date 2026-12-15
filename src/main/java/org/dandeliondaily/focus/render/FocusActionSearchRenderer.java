@@ -50,20 +50,20 @@ public class FocusActionSearchRenderer {
 
         private void printStyles(PrintWriter out) {
                 out.println("<style>");
-                out.println("  .fa-search-btn { flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid #8ca08c; border-radius: 8px; background: #f5faf4; color: #274127; cursor: pointer; }");
-                out.println("  .fa-search-btn:hover { background: #e6f0e3; }");
+                out.println("  .fa-search-btn { flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--fa-bd-8ca08c); border-radius: 8px; background: var(--fa-bg-f5faf4); color: var(--fa-fg-274127); cursor: pointer; }");
+                out.println("  .fa-search-btn:hover { background: var(--fa-bg-e6f0e3); }");
                 out.println("  .fa-search-overlay { align-items: flex-start; padding-top: 9vh; }");
                 out.println("  .fa-search-modal { width: min(94vw, 680px); max-height: 78vh; display: flex; flex-direction: column; overflow: hidden; }");
-                out.println("  .fa-search-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #d8e0d6; color: #4a6350; }");
-                out.println("  .fa-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 18px; color: #233423; padding: 6px 2px; }");
+                out.println("  .fa-search-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--fa-bd-d8e0d6); color: var(--fa-fg-4a6350); }");
+                out.println("  .fa-search-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 18px; color: var(--fa-fg-233423); padding: 6px 2px; }");
                 out.println("  .fa-search-results { flex: 1; overflow-y: auto; padding: 8px 10px; min-height: 60px; }");
-                out.println("  .fa-search-msg { padding: 14px 6px; color: #6a7a68; font-size: 14px; }");
-                out.println("  .fa-search-foot { flex: 0 0 auto; padding: 7px 12px; border-top: 1px solid #e3e9e1; font-size: 12px; color: #6a7a68; }");
-                out.println("  .fa-search-results mark { background: #f6e7a6; color: inherit; padding: 0; border-radius: 2px; }");
-                out.println("  .fa-search-done .fa-picker-desc { font-weight: 400; color: #5b6b58; }");
-                out.println("  .fa-search-done .fa-picker-when { color: #2f7a2f; }");
-                out.println("  .fa-search-overdue .fa-picker-when { color: #a8471f; }");
-                out.println("  .fa-search-id { font-variant-numeric: tabular-nums; color: #8a9888; }");
+                out.println("  .fa-search-msg { padding: 14px 6px; color: var(--fa-fg-6a7a68); font-size: 14px; }");
+                out.println("  .fa-search-foot { flex: 0 0 auto; padding: 7px 12px; border-top: 1px solid var(--fa-bd-e3e9e1); font-size: 12px; color: var(--fa-fg-6a7a68); }");
+                out.println("  .fa-search-results mark { background: var(--fa-bg-f6e7a6); color: inherit; padding: 0; border-radius: 2px; }");
+                out.println("  .fa-search-done .fa-picker-desc { font-weight: 400; color: var(--fa-fg-5b6b58); }");
+                out.println("  .fa-search-done .fa-picker-when { color: var(--fa-fg-2f7a2f); }");
+                out.println("  .fa-search-overdue .fa-picker-when { color: var(--fa-fg-a8471f); }");
+                out.println("  .fa-search-id { font-variant-numeric: tabular-nums; color: var(--fa-fg-8a9888); }");
                 out.println("</style>");
         }
 
