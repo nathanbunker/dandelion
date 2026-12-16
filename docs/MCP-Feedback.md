@@ -20,7 +20,7 @@ I-11 (build items 11 and 12) was deployed and verified on 2026-10-01; see Resolv
 
 ## Recommended Changes for the Next Build
 
-### Blocked by in 5.32.0 (2026-12-16; local build, deployment pending)
+### Blocked by in 5.32.0 (2026-12-16; deployed to production 2026-12-16 with v5.22)
 
 Found 2026-11-25 while planning InteropHub review rounds: `apply_changes` had no way to make one
 action wait on another, and `close_out_action` could only make successors follow the action being
