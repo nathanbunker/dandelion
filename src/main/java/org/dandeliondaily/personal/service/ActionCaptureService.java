@@ -127,7 +127,7 @@ public class ActionCaptureService {
         if (project == null || PersonalProjectService.isBillable(session, project)) {
             throw new CaptureException("work_project", "This action's project isn't personal.");
         }
-        ActionQuickChangeService.Change change = quickChangeService.beginChange("block", action);
+        ActionQuickChangeService.Change change = quickChangeService.beginChange(session, "block", action);
 
         ActionNext blocking = new ActionNext();
         blocking.setProject(project);
@@ -146,12 +146,10 @@ public class ActionCaptureService {
         blocking.setActionSet(new ActionSetDao(session).createStandardActionSet(webUser));
         session.save(blocking);
 
-        action.setBlockedBy(blocking);
-        action.setNextActionDate(null);
-        action.setNextChangeDate(new Date());
-        session.update(action);
+        new org.dandeliondaily.shared.service.ActionBlockerService().block(session, action,
+                java.util.Collections.singletonList(blocking), new Date());
 
-        quickChangeService.endChange(change);
+        quickChangeService.endChange(session, change);
         change.created.add(blocking);
         change.summary = "Waiting on " + quote(blocking);
         log(session, action, "block", "Blocked by new action #" + blocking.getActionNextId(), actor);

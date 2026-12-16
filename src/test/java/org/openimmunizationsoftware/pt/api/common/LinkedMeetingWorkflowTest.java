@@ -455,6 +455,12 @@ public class LinkedMeetingWorkflowTest {
                     if ("setMaxResults".equals(name)) { pagination[1] = (Integer) args[0]; return proxy; }
                     if ("setFirstResult".equals(name)) { pagination[0] = (Integer) args[0]; return proxy; }
                     if (name.startsWith("set")) { params.put((String) args[0], args[1]); return proxy; }
+                    if (hql.contains("ActionNextBlocker")) {
+                        // Nothing in these fixtures waits on anything.
+                        if ("list".equals(name)) { return new ArrayList<Object>(); }
+                        if ("uniqueResult".equals(name)) { return Long.valueOf(0); }
+                        if ("executeUpdate".equals(name)) { return Integer.valueOf(0); }
+                    }
                     if ("uniqueResult".equals(name)) {
                         if (hql.contains("WebUser")) { return user; }
                         if (hql.contains("from Project")) { return project; }

@@ -48,6 +48,8 @@ public class ActionQuickChangeServiceTest {
         return a;
     }
 
+    private static final java.util.List<Integer> NONE = new java.util.ArrayList<Integer>();
+
     private static ActionQuickChangeService.RowState completedRow() {
         ActionQuickChangeService.RowState row = new ActionQuickChangeService.RowState();
         row.actionNextId = 5;
@@ -65,14 +67,18 @@ public class ActionQuickChangeServiceTest {
     public void undoOnlyWhenNothingChangedSince() {
         ActionQuickChangeService.RowState row = completedRow();
         Assert.assertTrue(ActionUndoService.stillAsLeft(
-                action(ProjectNextActionStatus.COMPLETED, TODAY, TimeSlot.MORNING), row));
+                action(ProjectNextActionStatus.COMPLETED, TODAY, TimeSlot.MORNING), row, NONE));
+        // Made to wait on another action in the meantime.
+        Assert.assertFalse(ActionUndoService.stillAsLeft(
+                action(ProjectNextActionStatus.COMPLETED, TODAY, TimeSlot.MORNING), row,
+                java.util.Collections.singletonList(Integer.valueOf(9))));
         // Reopened and moved on the desktop in the meantime.
         Assert.assertFalse(ActionUndoService.stillAsLeft(
-                action(ProjectNextActionStatus.READY, TODAY, TimeSlot.MORNING), row));
+                action(ProjectNextActionStatus.READY, TODAY, TimeSlot.MORNING), row, NONE));
         Assert.assertFalse(ActionUndoService.stillAsLeft(
-                action(ProjectNextActionStatus.COMPLETED, TODAY.plusDays(1), TimeSlot.MORNING), row));
+                action(ProjectNextActionStatus.COMPLETED, TODAY.plusDays(1), TimeSlot.MORNING), row, NONE));
         Assert.assertFalse(ActionUndoService.stillAsLeft(
-                action(ProjectNextActionStatus.COMPLETED, TODAY, TimeSlot.EVENING), row));
+                action(ProjectNextActionStatus.COMPLETED, TODAY, TimeSlot.EVENING), row, NONE));
     }
 
     @Test
@@ -80,12 +86,11 @@ public class ActionQuickChangeServiceTest {
         ActionNext a = action(ProjectNextActionStatus.COMPLETED, TODAY, TimeSlot.MORNING);
         a.setCompletionOrder(0);
         Date now = new Date();
-        ActionUndoService.restoreFields(a, completedRow(), null, now);
+        ActionUndoService.restoreFields(a, completedRow(), now);
         Assert.assertEquals(ProjectNextActionStatus.READY, a.getNextActionStatus());
         Assert.assertEquals("2026-11-12", ActionQuickChangeService.dateKey(a.getNextActionDate()));
         Assert.assertEquals(TimeSlot.MORNING, a.getTimeSlot());
         Assert.assertEquals(3, a.getCompletionOrder());
-        Assert.assertNull(a.getBlockedBy());
         Assert.assertEquals(now, a.getNextChangeDate());
     }
 

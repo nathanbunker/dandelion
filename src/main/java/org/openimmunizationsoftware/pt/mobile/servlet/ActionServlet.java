@@ -522,10 +522,8 @@ public class ActionServlet extends MobileBaseServlet {
             blockingAction.setActionSet(new ActionSetDao(dataSession).createStandardActionSet(webUser));
             dataSession.saveOrUpdate(blockingAction);
 
-            actionToBlock.setBlockedBy(blockingAction);
-            actionToBlock.setNextActionDate(null);
-            actionToBlock.setNextChangeDate(new Date());
-            dataSession.update(actionToBlock);
+            new org.dandeliondaily.shared.service.ActionBlockerService().block(dataSession, actionToBlock,
+                    java.util.Collections.singletonList(blockingAction), new Date());
 
             trans.commit();
         } catch (Exception e) {

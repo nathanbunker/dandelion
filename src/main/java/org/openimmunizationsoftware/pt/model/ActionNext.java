@@ -16,7 +16,6 @@ public class ActionNext implements java.io.Serializable {
     private Integer workspaceId;
     private ProjectContact contact;
     private Project project;
-    private ActionNext blockedBy;
     private ProjectContact nextProjectContact;
     private String nextActionType;
     private Integer nextTimeEstimate;
@@ -102,14 +101,6 @@ public class ActionNext implements java.io.Serializable {
         if (project != null) {
             this.projectId = project.getProjectId();
         }
-    }
-
-    public ActionNext getBlockedBy() {
-        return blockedBy;
-    }
-
-    public void setBlockedBy(ActionNext blockedBy) {
-        this.blockedBy = blockedBy;
     }
 
     public ProjectContact getNextProjectContact() {

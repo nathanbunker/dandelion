@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+"https://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping package="org.openimmunizationsoftware.pt.model">
+    <class name="ActionNextBlocker" table="action_next_blocker">
+        <id name="actionNextBlockerId" type="int">
+            <column name="action_next_blocker_id" />
+            <generator class="native" />
+        </id>
+        <property name="blockedActionNextId" type="int">
+            <column name="blocked_action_next_id" not-null="true" />
+        </property>
+        <property name="blockerActionNextId" type="int">
+            <column name="blocker_action_next_id" not-null="true" />
+        </property>
+        <property name="createdDate" type="timestamp">
+            <column name="created_date" length="19" not-null="true" />
+        </property>
+    </class>
+</hibernate-mapping>

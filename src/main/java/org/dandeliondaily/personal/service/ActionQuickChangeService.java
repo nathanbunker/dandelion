@@ -9,6 +9,7 @@ import java.util.Map;
 
 import org.dandeliondaily.shared.service.ActionCompletionService;
 import org.dandeliondaily.shared.service.SharedActionSiblings;
+import org.dandeliondaily.shared.service.ActionBlockerService;
 import org.hibernate.Query;
 import org.hibernate.Session;
 import org.openimmunizationsoftware.pt.model.ActionChangeLog;
@@ -50,11 +51,12 @@ public class ActionQuickChangeService {
         public String dateBefore;
         public String slotBefore;
         public int orderBefore;
-        public Integer blockedByBefore;
+        /** The ids of the actions it waited on, in id order. */
+        public List<Integer> blockedByBefore = new ArrayList<Integer>();
         public String statusAfter;
         public String dateAfter;
         public String slotAfter;
-        public Integer blockedByAfter;
+        public List<Integer> blockedByAfter = new ArrayList<Integer>();
     }
 
     /** What a change did: enough to undo it. */
@@ -90,9 +92,9 @@ public class ActionQuickChangeService {
         List<ActionNext> touched = new ArrayList<ActionNext>();
         for (ActionNext sibling : SharedActionSiblings.resolve(session, action)) {
             touched.add(sibling);
-            touched.addAll(blockedBy(session, sibling));
+            touched.addAll(BLOCKERS.waitingOn(session, sibling));
         }
-        Map<Integer, RowState> before = capture(touched);
+        Map<Integer, RowState> before = capture(session, touched);
 
         // MySQL keeps whole seconds; a second-aligned moment lets us find the rows we wrote.
         Date now = new Date(System.currentTimeMillis() / 1000L * 1000L);
@@ -102,7 +104,7 @@ public class ActionQuickChangeService {
         if (completing) {
             change.createdActionTakenIds.addAll(actionTakenIds(session, webUser, now, description));
         }
-        finish(change, before, touched);
+        finish(session, change, before, touched);
         change.summary = (completing ? "Completed " : "Cancelled ") + quote(action);
         log(session, action, change.kind, null, actor);
         return change;
@@ -117,7 +119,7 @@ public class ActionQuickChangeService {
         Change change = new Change("move", action);
         List<ActionNext> touched = new ArrayList<ActionNext>();
         touched.add(action);
-        Map<Integer, RowState> before = capture(touched);
+        Map<Integer, RowState> before = capture(session, touched);
         String from = describe(action.getNextActionDate(), action.getTimeSlot());
 
         action.setNextActionDate(date == null ? null : java.sql.Date.valueOf(date));
@@ -127,7 +129,7 @@ public class ActionQuickChangeService {
         action.setNextChangeDate(new Date());
         session.update(action);
 
-        finish(change, before, touched);
+        finish(session, change, before, touched);
         String to = describe(action.getNextActionDate(), action.getTimeSlot());
         change.summary = "Moved " + quote(action) + " to " + to;
         log(session, action, "move", "Moved from " + from + " to " + to, actor);
@@ -140,7 +142,7 @@ public class ActionQuickChangeService {
      */
     public Change moveAll(Session session, List<ActionNext> actions, LocalDate date, TimeSlot slot, Actor actor) {
         Change change = new Change("move_all", actions.get(0));
-        Map<Integer, RowState> before = capture(actions);
+        Map<Integer, RowState> before = capture(session, actions);
         for (ActionNext action : actions) {
             String from = describe(action.getNextActionDate(), action.getTimeSlot());
             action.setNextActionDate(java.sql.Date.valueOf(date));
@@ -152,26 +154,32 @@ public class ActionQuickChangeService {
             log(session, action, "move", "Moved from " + from + " to "
                     + describe(action.getNextActionDate(), action.getTimeSlot()) + " (all to tomorrow)", actor);
         }
-        finish(change, before, actions);
+        finish(session, change, before, actions);
         change.summary = "Moved " + actions.size() + (actions.size() == 1 ? " action" : " actions") + " to "
                 + date;
         return change;
     }
 
-    /** Starts a change made outside this class: captures the action's state before it is touched. */
-    Change beginChange(String kind, ActionNext action) {
+    /**
+     * Starts a change made outside this class: captures the state of the action and its linked
+     * twins before they are touched.
+     */
+    Change beginChange(Session session, String kind, ActionNext action) {
         Change change = new Change(kind, action);
-        pending.put(change, capture(java.util.Collections.singletonList(action)));
+        List<ActionNext> touched = SharedActionSiblings.resolve(session, action);
+        pending.put(change, capture(session, touched));
+        pendingTouched.put(change, touched);
         return change;
     }
 
-    /** Ends a change started with {@link #beginChange}: records the action's state after. */
-    void endChange(Change change) {
+    /** Ends a change started with {@link #beginChange}: records their state after. */
+    void endChange(Session session, Change change) {
         Map<Integer, RowState> before = pending.remove(change);
-        finish(change, before, java.util.Collections.singletonList(change.action));
+        finish(session, change, before, pendingTouched.remove(change));
     }
 
     private final Map<Change, Map<Integer, RowState>> pending = new java.util.IdentityHashMap<Change, Map<Integer, RowState>>();
+    private final Map<Change, List<ActionNext>> pendingTouched = new java.util.IdentityHashMap<Change, List<ActionNext>>();
 
     // ---- /m/ helpers: the date rules the mobile pages have always used ----
 
@@ -207,7 +215,7 @@ public class ActionQuickChangeService {
 
     // ---- snapshot ----
 
-    private static Map<Integer, RowState> capture(List<ActionNext> actions) {
+    private static Map<Integer, RowState> capture(Session session, List<ActionNext> actions) {
         Map<Integer, RowState> rows = new LinkedHashMap<Integer, RowState>();
         for (ActionNext a : actions) {
             if (rows.containsKey(Integer.valueOf(a.getActionNextId()))) {
@@ -219,13 +227,14 @@ public class ActionQuickChangeService {
             row.dateBefore = dateKey(a.getNextActionDate());
             row.slotBefore = a.getTimeSlot() == null ? null : a.getTimeSlot().getId();
             row.orderBefore = a.getCompletionOrder();
-            row.blockedByBefore = a.getBlockedBy() == null ? null : Integer.valueOf(a.getBlockedBy().getActionNextId());
+            row.blockedByBefore = BLOCKERS.blockerIds(session, a.getActionNextId());
             rows.put(Integer.valueOf(row.actionNextId), row);
         }
         return rows;
     }
 
-    private static void finish(Change change, Map<Integer, RowState> before, List<ActionNext> touched) {
+    private static void finish(Session session, Change change, Map<Integer, RowState> before,
+            List<ActionNext> touched) {
         for (ActionNext a : touched) {
             RowState row = before.get(Integer.valueOf(a.getActionNextId()));
             if (row == null || change.rows.contains(row)) {
@@ -234,7 +243,7 @@ public class ActionQuickChangeService {
             row.statusAfter = statusOf(a);
             row.dateAfter = dateKey(a.getNextActionDate());
             row.slotAfter = a.getTimeSlot() == null ? null : a.getTimeSlot().getId();
-            row.blockedByAfter = a.getBlockedBy() == null ? null : Integer.valueOf(a.getBlockedBy().getActionNextId());
+            row.blockedByAfter = BLOCKERS.blockerIds(session, a.getActionNextId());
             change.rows.add(row);
         }
     }
@@ -248,12 +257,7 @@ public class ActionQuickChangeService {
         return d == null ? null : d.toString();
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<ActionNext> blockedBy(Session session, ActionNext blocker) {
-        Query query = session.createQuery("from ActionNext where blockedBy.actionNextId = :id");
-        query.setParameter("id", Integer.valueOf(blocker.getActionNextId()));
-        return query.list();
-    }
+    private static final ActionBlockerService BLOCKERS = new ActionBlockerService();
 
     @SuppressWarnings("unchecked")
     private static List<Integer> actionTakenIds(Session session, WebUser webUser, Date moment, String description) {

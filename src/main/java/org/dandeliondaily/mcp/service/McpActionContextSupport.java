@@ -102,6 +102,9 @@ public final class McpActionContextSupport {
         if (!sharedWith.isEmpty()) {
             map.put("sharedWithProjects", sharedWith);
         }
+        if (includePrivateContext) {
+            putBlocking(session, action, map);
+        }
         if (action.getFollowsActionNextId() != null) {
             map.put("followsActionNextId", action.getFollowsActionNextId());
             if (includePrivateContext) {
@@ -112,6 +115,37 @@ public final class McpActionContextSupport {
         }
         return map;
     }
+
+    /**
+     * "blockedBy": what an action waits on (it has no scheduled date until they are all done), and
+     * "blocks": the open actions waiting on it. Each is left out when empty.
+     */
+    private static void putBlocking(Session session, ActionNext action, Map<String, Object> map) {
+        List<Map<String, Object>> blockedBy = new ArrayList<Map<String, Object>>();
+        for (ActionNext blocker : BLOCKERS.blockersOf(session, action)) {
+            Map<String, Object> item = new LinkedHashMap<String, Object>();
+            item.put("actionNextId", Integer.valueOf(blocker.getActionNextId()));
+            item.put("description", blocker.getNextDescription());
+            item.put("status", blocker.getNextActionStatusString());
+            item.put("scheduledDate", toDateOnly(blocker.getNextActionDate()));
+            blockedBy.add(item);
+        }
+        if (!blockedBy.isEmpty()) {
+            map.put("blockedBy", blockedBy);
+        }
+        List<Integer> blocks = new ArrayList<Integer>();
+        for (ActionNext waiting : BLOCKERS.waitingOn(session, action)) {
+            if (org.dandeliondaily.shared.service.ActionBlockerService.isOpen(waiting)) {
+                blocks.add(Integer.valueOf(waiting.getActionNextId()));
+            }
+        }
+        if (!blocks.isEmpty()) {
+            map.put("blocks", blocks);
+        }
+    }
+
+    private static final org.dandeliondaily.shared.service.ActionBlockerService BLOCKERS =
+            new org.dandeliondaily.shared.service.ActionBlockerService();
 
     /** How many earlier steps of a thread an action map carries. */
     public static final int HISTORY_STEPS = 3;

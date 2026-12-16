@@ -20,6 +20,18 @@ I-11 (build items 11 and 12) was deployed and verified on 2026-10-01; see Resolv
 
 ## Recommended Changes for the Next Build
 
+### Blocked by in 5.32.0 (2026-12-16; local build, deployment pending)
+
+Found 2026-11-25 while planning InteropHub review rounds: `apply_changes` had no way to make one
+action wait on another, and `close_out_action` could only make successors follow the action being
+closed. Now `create_action` and `update_action` take `blockedBy` (several blockers, batch references
+allowed), and reads show `blockedBy` and `blocks`. Details in `docs/MCP-Codex-Setup.md`, "Blocked by".
+Two older gaps were fixed on the way: `remove_action` and `split_action` used to leave actions that
+waited on the cancelled action hidden for good. Verified locally against the MCP endpoint (create,
+read, loop and same-batch rejections, partial and full unblocking, clear-and-reschedule, split).
+Still to do after the production deploy: convert the "Waits for:" lines in the InteropHub
+review-round actions' notes into blockers.
+
 ### Recurring templates through MCP in 5.18.1 (2026-11-23; local build, deployment pending)
 
 Generated actions stay read-only in `apply_changes`; their templates can now be changed through

@@ -27,7 +27,11 @@ public class ActionUndoService {
 
     public static final long WINDOW_MS = 5L * 60L * 1000L;
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    // Receipts written before 5.32 hold one blocker id, not a list.
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .configure(com.fasterxml.jackson.databind.DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY, true);
+    private static final org.dandeliondaily.shared.service.ActionBlockerService BLOCKERS =
+            new org.dandeliondaily.shared.service.ActionBlockerService();
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** What the receipt stores: the row states and the action-taken rows to remove. */
@@ -102,7 +106,8 @@ public class ActionUndoService {
         List<ActionNext> actions = new ArrayList<ActionNext>();
         for (ActionQuickChangeService.RowState row : snapshot.rows) {
             ActionNext action = (ActionNext) session.get(ActionNext.class, Integer.valueOf(row.actionNextId));
-            if (action == null || !stillAsLeft(action, row)) {
+            if (action == null
+                    || !stillAsLeft(action, row, BLOCKERS.blockerIds(session, action.getActionNextId()))) {
                 return new Result(Outcome.CHANGED_ELSEWHERE, undo.getSummary(), snapshot.actionNextId);
             }
             actions.add(action);
@@ -141,29 +146,26 @@ public class ActionUndoService {
     }
 
     /** True when the action is exactly as the change left it. */
-    static boolean stillAsLeft(ActionNext action, ActionQuickChangeService.RowState row) {
+    static boolean stillAsLeft(ActionNext action, ActionQuickChangeService.RowState row,
+            List<Integer> currentBlockerIds) {
         return same(ActionQuickChangeService.statusOf(action), row.statusAfter)
                 && same(ActionQuickChangeService.dateKey(action.getNextActionDate()), row.dateAfter)
                 && same(action.getTimeSlot() == null ? null : action.getTimeSlot().getId(), row.slotAfter)
-                && same(action.getBlockedBy() == null ? null : Integer.valueOf(action.getBlockedBy().getActionNextId()),
-                        row.blockedByAfter);
+                && same(currentBlockerIds, row.blockedByAfter == null ? new ArrayList<Integer>() : row.blockedByAfter);
     }
 
-    static void restoreFields(ActionNext action, ActionQuickChangeService.RowState row, ActionNext blockedBy,
-            Date now) {
+    static void restoreFields(ActionNext action, ActionQuickChangeService.RowState row, Date now) {
         action.setNextActionStatus(row.statusBefore == null ? null
                 : ProjectNextActionStatus.getProjectNextActionStatus(row.statusBefore));
         action.setNextActionDate(row.dateBefore == null ? null : java.sql.Date.valueOf(LocalDate.parse(row.dateBefore)));
         action.setTimeSlot(row.slotBefore == null ? null : TimeSlot.getTimeSlot(row.slotBefore));
         action.setCompletionOrder(row.orderBefore);
-        action.setBlockedBy(blockedBy);
         action.setNextChangeDate(now);
     }
 
     private static void restore(Session session, ActionNext action, ActionQuickChangeService.RowState row, Date now) {
-        ActionNext blockedBy = row.blockedByBefore == null ? null
-                : (ActionNext) session.get(ActionNext.class, row.blockedByBefore);
-        restoreFields(action, row, blockedBy, now);
+        restoreFields(action, row, now);
+        BLOCKERS.restoreBlockers(session, action, row.blockedByBefore, now);
         session.update(action);
     }
 

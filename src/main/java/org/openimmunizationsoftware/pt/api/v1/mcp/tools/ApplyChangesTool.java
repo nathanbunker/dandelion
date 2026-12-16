@@ -52,7 +52,8 @@ public class ApplyChangesTool implements McpTool {
                 + "project unless allowDuplicate is true, and refs/handles/names must be unambiguous in the batch. "
                 + "A later create_action or update_action may use projectRef instead of projectId.\n"
                 + "- create_action: {type, projectId | projectRef, description, nextActionType?, scheduledDate?, "
-                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, performedBy?, timeSlot?, linkedProjectIds?}. "
+                + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, performedBy?, timeSlot?, linkedProjectIds?, "
+                + "blockedBy?}. "
                 + "projectRef must name an earlier create_project in this batch. " + TIME_SLOT_HINT + " Each independent action gets its own STANDARD action set "
                 + "so completed work can be attributed; batch atomicity does not group unrelated actions. "
                 + LINKED_PROJECTS_HINT + " "
@@ -60,9 +61,11 @@ public class ApplyChangesTool implements McpTool {
                 + ActionDescriptionGuide.DESCRIPTION_HINT + " estimateMinutes defaults to "
                 + ActionDescriptionGuide.DEFAULT_ESTIMATE_MINUTES + " when omitted; it is the person's attention "
                 + "time, not elapsed or agent time. The result carries \"warnings\" for descriptions over "
-                + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with the project name.\n"
+                + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with the project name. "
+                + BLOCKED_BY_HINT + "\n"
                 + "- update_action: {type, actionNextId, asOf, description?, nextActionType?, estimateMinutes?, "
-                + "notes?, addNote?, linkUrl?, performedBy?, timeSlot?, projectId?, projectRef?, addLinkedProjectIds?}. Only fields "
+                + "notes?, addNote?, linkUrl?, performedBy?, timeSlot?, projectId?, projectRef?, addLinkedProjectIds?, "
+                + "blockedBy?}. Only fields "
                 + "present are changed. addLinkedProjectIds shares an open private action with more of its project's "
                 + "linked shared projects (same rules as linkedProjectIds; a project it is already on is skipped "
                 + "with a warning; not with a move or on a template-generated action). projectId or "
@@ -75,15 +78,19 @@ public class ApplyChangesTool implements McpTool {
                 + "shared by its twin on the other project, so either changes both. linkUrl \"\" or null "
                 + "clears the link; timeSlot null clears the part of the day. An update that only sets linkUrl, "
                 + "notes, addNote and/or timeSlot is also allowed on a "
-                + "template-generated instance (it changes only that occurrence, not the template).\n"
+                + "template-generated instance (it changes only that occurrence, not the template). blockedBy "
+                + "replaces everything the action waits on; [] clears it and puts the action on today (follow with "
+                + "reschedule_action in the same batch for another day). Not on template-generated actions.\n"
                 + "- reschedule_action: {type, actionNextId, asOf, scheduledDate?, deadlineDate?, targetDate?} "
-                + "(yyyy-MM-dd, or null to clear a date). At least one date field required.\n"
+                + "(yyyy-MM-dd, or null to clear a date). At least one date field required. A blocked action "
+                + "can't get a scheduledDate; clear its blockedBy first.\n"
                 + "- split_action: {type, actionNextId, asOf, newActions: [{description, nextActionType?, "
                 + "scheduledDate?, estimateMinutes?, linkUrl?, timeSlot?}, ...]}. Cancels the original and creates the replacements "
                 + "fresh with independent STANDARD action sets, each following the original in its thread; the change audit records the split relationship. "
-                + "A personal replacement without timeSlot keeps the original's.\n"
+                + "A personal replacement without timeSlot keeps the original's. Actions that waited on the original "
+                + "wait on all of the replacements instead.\n"
                 + "- remove_action: {type, actionNextId, asOf, reason?}. Always a soft cancel, never a hard "
-                + "delete.\n"
+                + "delete. Like completing, it lets actions waiting on it go ahead.\n"
                 + "- complete_action: {type, actionNextId, asOf, completedAt?, durationMinutes?, "
                 + "completionDescription?, outcomeNote?, followUp?: {description, nextActionType?, scheduledDate?, "
                 + "deadlineDate?, targetDate?, estimateMinutes?, notes?, linkUrl?, timeSlot?}}. A personal follow-up "
@@ -180,6 +187,8 @@ public class ApplyChangesTool implements McpTool {
                         "timeSlot", timeSlotSchema(),
                         "linkedProjectIds", McpSchema.array("For create_action: shared projects to record the "
                                 + "action on as well. " + LINKED_PROJECTS_HINT, McpSchema.integer(null)),
+                        "blockedBy", McpSchema.array("For create_action and update_action: what this action "
+                                + "waits on. " + BLOCKED_BY_HINT, blockerEntrySchema()),
                         "addLinkedProjectIds", McpSchema.array("For update_action: shared projects to add an "
                                 + "existing open action to, as a linked-project action.", McpSchema.integer(null)),
                         "reason", McpSchema.string("Optional reason, for remove_action."),
@@ -231,6 +240,16 @@ public class ApplyChangesTool implements McpTool {
                 "changes");
     }
 
+    /** How "waits on" works; shared by the description and the schema. */
+    static final String BLOCKED_BY_HINT = "blockedBy lists the actions this one waits on: each entry is an "
+            + "open action's id (a number) or {\"actionChangeIndex\": n} for an earlier create_action in this batch. "
+            + "A blocked action has no scheduled date, so it stays off the dashboard (don't send scheduledDate with "
+            + "it); when the LAST action it waits on is completed or cancelled (by any path), it comes back on "
+            + "that day. At most " + org.dandeliondaily.shared.service.ActionBlockerService.MAX_BLOCKERS
+            + " blockers; no loops; a linked-project action's twins wait too. An action can't wait on one that "
+            + "the same batch completes, removes or splits. Reads show \"blockedBy\" (what an action waits on) "
+            + "and \"blocks\" (open actions waiting on it).";
+
     /** How linked-project (shared) actions are created; shared by the description and the schema. */
     static final String LINKED_PROJECTS_HINT = "linkedProjectIds makes a linked-project action, as the dashboard's "
             + "\"Private / Shared: ...\" capture does: the action in projectId (a private project in this workspace) "
@@ -253,6 +272,17 @@ public class ApplyChangesTool implements McpTool {
         return McpSchema.stringEnum(TIME_SLOT_HINT + " On update_action, null clears it; a "
                 + "linked-project twin on a personal project changes with it.",
                 "WAKE", "MORNING", "AFTERNOON", "EVENING");
+    }
+
+    /** A blockedBy entry: an action id, or a reference to an earlier create_action in the batch. */
+    private Map<String, Object> blockerEntrySchema() {
+        Map<String, Object> entry = new java.util.LinkedHashMap<String, Object>();
+        entry.put("anyOf", java.util.Arrays.asList(
+                McpSchema.integer("An open action's id."),
+                McpSchema.object(McpSchema.properties(
+                        "actionChangeIndex", McpSchema.integer("Zero-based index of an earlier create_action in "
+                                + "this batch.")), "actionChangeIndex")));
+        return entry;
     }
 
     private Map<String, Object> meetingSchema() {

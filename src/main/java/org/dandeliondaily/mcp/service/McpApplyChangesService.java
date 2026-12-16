@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.dandeliondaily.dashboard.service.DashboardActionOrdering;
+import org.dandeliondaily.shared.service.ActionBlockerService;
 import org.dandeliondaily.shared.service.ActionCompletionService;
 import org.dandeliondaily.shared.service.ActionCompletionService.CompletionTime;
 import org.dandeliondaily.shared.service.ActionDescriptionGuide;
@@ -65,6 +66,7 @@ public class McpApplyChangesService {
     private final LinkedMeetingService linkedMeetingService = new LinkedMeetingService();
     private final McpProjectMutationService projectMutationService = new McpProjectMutationService();
     private final LinkedProjectShareService linkedProjectShareService = new LinkedProjectShareService();
+    private final ActionBlockerService blockerService = new ActionBlockerService();
 
     public Map<String, Object> applyChanges(Session session, int workspaceId, WebUser webUser, String agentName,
             List<JsonNode> changeNodes) {
@@ -126,6 +128,9 @@ public class McpApplyChangesService {
         if (rejectIncompatibleMovedActionChanges(prepared, results)) {
             allValid = false;
         }
+        if (rejectBlockersClosedInBatch(prepared, results)) {
+            allValid = false;
+        }
         Map<String, Object> response = new LinkedHashMap<String, Object>();
         if (!allValid) {
             response.put("applied", Boolean.FALSE);
@@ -150,7 +155,7 @@ public class McpApplyChangesService {
             } else if ("split_action".equals(pc.type)) {
                 applySplit(session, webUser, pc, resultItem);
             } else if ("remove_action".equals(pc.type)) {
-                applyRemove(session, pc);
+                applyRemove(session, webUser, pc);
             } else if ("complete_action".equals(pc.type)) {
                 applyComplete(session, webUser, pc, resultItem);
             } else if ("order_day".equals(pc.type)) {
@@ -222,7 +227,7 @@ public class McpApplyChangesService {
                     "performedBy", "attentionMode", "timeSlot",
                     "newActions", "date",
                     "actions", "ref", "name", "billCode", "tags", "currentFocus", "allowDuplicate",
-                    "projectHandle", "linkedProjectIds", "addLinkedProjectIds")));
+                    "projectHandle", "linkedProjectIds", "addLinkedProjectIds", "blockedBy")));
         } catch (McpToolException e) {
             pc.error = e.getMessage() + " Use upsert_linked_meeting for meeting source fields.";
             return pc;
@@ -387,7 +392,181 @@ public class McpApplyChangesService {
                 return;
             }
             pc.linkedProjects = parseLinkedProjects(session, webUser, project, item, "linkedProjectIds", pc);
+            if (pc.error != null) {
+                return;
+            }
         }
+        if (item.has("blockedBy")) {
+            parseBlockedBy(session, workspaceId, item, pc, new HashSet<Integer>());
+            if (pc.error == null && !pc.blockers.isEmpty() && pc.newScheduledDate != null) {
+                pc.error = "A blocked action has no scheduled date: it comes back today when the last action it "
+                        + "waits on is completed or cancelled. Leave out scheduledDate, or blockedBy.";
+            }
+            if (pc.error == null && !pc.blockers.isEmpty()) {
+                pc.error = cycleError(session, pc, java.util.Collections.singleton(pseudoId(pc)));
+            }
+        }
+    }
+
+    // ---- blocked by ----
+
+    /** A batch-local id for an action a create_action will make: never a real id. */
+    private static Integer pseudoId(PreparedChange pc) {
+        return Integer.valueOf(-(pc.index + 1));
+    }
+
+    /**
+     * Reads "blockedBy": a list of what the action waits on. Each entry is an existing action id or
+     * {"actionChangeIndex": n} for an earlier create_action in the batch. [] (update_action only)
+     * clears it. Sets pc.blockers, pc.blockerRefs and pc.hasBlockedBy, or pc.error.
+     */
+    private void parseBlockedBy(Session session, int workspaceId, JsonNode item, PreparedChange pc,
+            Set<Integer> blockedTwinIds) {
+        JsonNode node = item.get("blockedBy");
+        if (node == null || node.isNull()) {
+            node = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        }
+        if (!node.isArray()) {
+            pc.error = "\"blockedBy\" must be an array of action ids or {\"actionChangeIndex\": n} entries.";
+            return;
+        }
+        if (node.size() > ActionBlockerService.MAX_BLOCKERS) {
+            pc.error = "An action can wait on at most " + ActionBlockerService.MAX_BLOCKERS + " actions.";
+            return;
+        }
+        pc.hasBlockedBy = true;
+        Set<Integer> seen = new HashSet<Integer>();
+        for (JsonNode entry : node) {
+            if (entry.isObject()) {
+                JsonNode index = entry.get("actionChangeIndex");
+                if (entry.size() != 1 || index == null || !index.isIntegralNumber() || !index.canConvertToInt()
+                        || index.intValue() < 0 || index.intValue() >= pc.preceding.size()) {
+                    pc.error = "blockedBy: {\"actionChangeIndex\": n} must name an earlier change in this batch "
+                            + "(zero-based).";
+                    return;
+                }
+                PreparedChange create = pc.preceding.get(index.intValue());
+                if (!"create_action".equals(create.type) || create.error != null) {
+                    pc.error = "blockedBy: change " + index.intValue() + " is not a valid create_action.";
+                    return;
+                }
+                if (!seen.add(pseudoId(create))) {
+                    pc.error = "blockedBy lists change " + index.intValue() + " more than once.";
+                    return;
+                }
+                pc.blockerRefs.add(create);
+            } else if (entry.isIntegralNumber() && entry.canConvertToInt()) {
+                int blockerId = entry.intValue();
+                if (!seen.add(Integer.valueOf(blockerId))) {
+                    pc.error = "blockedBy lists #" + blockerId + " more than once.";
+                    return;
+                }
+                ActionNext blocker = (ActionNext) session.get(ActionNext.class, Integer.valueOf(blockerId));
+                String error = blockerService.blockerError(blocker, blockerId, workspaceId, blockedTwinIds);
+                if (error != null) {
+                    pc.error = error;
+                    return;
+                }
+                pc.blockers.add(blocker);
+            } else {
+                pc.error = "blockedBy entries must be action ids or {\"actionChangeIndex\": n}.";
+                return;
+            }
+        }
+    }
+
+    /** The ids pc's blockers have in the batch's "waits on" graph (new actions get pseudo ids). */
+    private static Set<Integer> blockerGraphIds(PreparedChange pc) {
+        Set<Integer> ids = new java.util.LinkedHashSet<Integer>();
+        for (ActionNext blocker : pc.blockers) {
+            ids.add(Integer.valueOf(blocker.getActionNextId()));
+        }
+        for (PreparedChange ref : pc.blockerRefs) {
+            ids.add(pseudoId(ref));
+        }
+        return ids;
+    }
+
+    /**
+     * A loop check covering stored links and the ones earlier changes in this batch will write.
+     * Records pc's own links for the changes after it.
+     */
+    private String cycleError(Session session, PreparedChange pc, Set<Integer> blockedIds) {
+        Map<Integer, Set<Integer>> pending = ActionBlockerService.newEdgeMap();
+        for (PreparedChange previous : pc.preceding) {
+            if (previous.error == null && previous.hasBlockedBy) {
+                for (Integer id : previous.blockedGraphIds) {
+                    pending.put(id, blockerGraphIds(previous));
+                }
+            }
+        }
+        String error = blockerService.cycleError(session, blockedIds, blockerGraphIds(pc), pending);
+        if (error == null) {
+            pc.blockedGraphIds = blockedIds;
+        }
+        return error;
+    }
+
+    /** The action is (or, after earlier changes in this batch, will be) waiting on something. */
+    private boolean willBeBlocked(Session session, PreparedChange pc) {
+        for (int i = pc.preceding.size() - 1; i >= 0; i--) {
+            PreparedChange previous = pc.preceding.get(i);
+            if (previous.error == null && previous.hasBlockedBy && previous.action != null
+                    && previous.action.getActionNextId() == pc.action.getActionNextId()) {
+                return !previous.blockers.isEmpty() || !previous.blockerRefs.isEmpty();
+            }
+        }
+        return blockerService.isBlocked(session, pc.action);
+    }
+
+    /**
+     * Rejects a batch that makes something wait on an action the same batch completes, removes or
+     * splits: the link would outlive its blocker and the action would never come back.
+     */
+    private static boolean rejectBlockersClosedInBatch(List<PreparedChange> prepared,
+            List<Map<String, Object>> results) {
+        Set<Integer> closed = new HashSet<Integer>();
+        for (PreparedChange pc : prepared) {
+            if (pc.error == null && pc.action != null && ("complete_action".equals(pc.type)
+                    || "remove_action".equals(pc.type) || "split_action".equals(pc.type))) {
+                closed.add(Integer.valueOf(pc.action.getActionNextId()));
+            }
+        }
+        boolean rejected = false;
+        for (int i = 0; i < prepared.size(); i++) {
+            PreparedChange pc = prepared.get(i);
+            if (pc.error != null || !pc.hasBlockedBy) {
+                continue;
+            }
+            for (ActionNext blocker : pc.blockers) {
+                if (closed.contains(Integer.valueOf(blocker.getActionNextId()))) {
+                    pc.error = "#" + blocker.getActionNextId() + " is closed by another change in this batch, so "
+                            + "nothing can wait on it.";
+                    results.get(i).put("status", "rejected");
+                    results.get(i).put("reason", pc.error);
+                    rejected = true;
+                    break;
+                }
+            }
+        }
+        return rejected;
+    }
+
+    private static List<Integer> idsOf(List<ActionNext> actions) {
+        List<Integer> ids = new ArrayList<Integer>();
+        for (ActionNext action : actions) {
+            ids.add(Integer.valueOf(action.getActionNextId()));
+        }
+        return ids;
+    }
+
+    /** pc's blockers as actions; batch references resolve to the actions created earlier in apply. */
+    private static List<ActionNext> resolvedBlockers(PreparedChange pc) {
+        List<ActionNext> blockers = new ArrayList<ActionNext>(pc.blockers);
+        for (PreparedChange ref : pc.blockerRefs) {
+            blockers.add(ref.action);
+        }
+        return blockers;
     }
 
     /**
@@ -470,7 +649,7 @@ public class McpApplyChangesService {
         // occurrence, not the template, so those are allowed on template-generated instances (I-12).
         boolean instanceAllowed = !item.has("description") && !item.has("nextActionType")
                 && !item.has("estimateMinutes") && !item.has("projectId") && !item.has("projectRef")
-                && !item.has("performedBy") && !item.has("addLinkedProjectIds");
+                && !item.has("performedBy") && !item.has("addLinkedProjectIds") && !item.has("blockedBy");
         if (!resolveAndCheckAction(session, workspaceId, item, pc, instanceAllowed)) {
             return;
         }
@@ -607,9 +786,36 @@ public class McpApplyChangesService {
                 }
             }
         }
+        if (item.has("blockedBy")) {
+            ProjectNextActionStatus status = pc.action.getNextActionStatus();
+            if (status == ProjectNextActionStatus.COMPLETED || status == ProjectNextActionStatus.CANCELLED) {
+                pc.error = "Only an open action can wait on other actions.";
+                return;
+            }
+            Set<Integer> twinIds = new HashSet<Integer>();
+            for (ActionNext twin : SharedActionSiblings.resolve(session, pc.action)) {
+                twinIds.add(Integer.valueOf(twin.getActionNextId()));
+            }
+            parseBlockedBy(session, workspaceId, item, pc, twinIds);
+            if (pc.error != null) {
+                return;
+            }
+            if (pc.blockers.isEmpty() && pc.blockerRefs.isEmpty()) {
+                if (!blockerService.isBlocked(session, pc.action)) {
+                    pc.warnings.add("#" + pc.action.getActionNextId() + " wasn't waiting on anything; blockedBy [] "
+                            + "changes nothing.");
+                }
+                pc.blockedGraphIds = twinIds;
+            } else {
+                pc.error = cycleError(session, pc, twinIds);
+                if (pc.error != null) {
+                    return;
+                }
+            }
+        }
         if (!pc.hasDescription && !pc.hasActionType && !pc.hasEstimate && !pc.hasNotes && !pc.hasAddNote
                 && !pc.hasLinkUrl && !pc.hasProjectChange && !pc.hasPerformedBy && !pc.hasAttentionMode
-                && !pc.hasTimeSlot
+                && !pc.hasTimeSlot && !pc.hasBlockedBy
                 && pc.addLinkedProjects == null) {
             pc.error = "At least one update field, including projectId or projectRef, must be provided.";
         }
@@ -623,6 +829,12 @@ public class McpApplyChangesService {
             pc.hasScheduledDate = true;
             pc.scheduledDateValue = parseNullableDate(item, "scheduledDate", pc);
             if (pc.error != null) {
+                return;
+            }
+            if (pc.scheduledDateValue != null && willBeBlocked(session, pc)) {
+                pc.error = "#" + pc.action.getActionNextId() + " waits on other actions, so it has no scheduled "
+                        + "date until they are done. To put it on a day anyway, first clear them with "
+                        + "update_action blockedBy [] (earlier in this batch).";
                 return;
             }
         }
@@ -985,6 +1197,11 @@ public class McpApplyChangesService {
                     }, pc.newNotes);
             resultItem.put("linkedActions", describeLinkedCopies(pc.linkedCopies));
         }
+        if (pc.hasBlockedBy && !(pc.blockers.isEmpty() && pc.blockerRefs.isEmpty())) {
+            List<ActionNext> blockers = resolvedBlockers(pc);
+            blockerService.block(session, action, blockers, McpActionContextSupport.truncatedNow());
+            resultItem.put("blockedBy", idsOf(blockers));
+        }
     }
 
     private static List<Map<String, Object>> describeLinkedCopies(List<ActionNext> copies) {
@@ -1085,6 +1302,14 @@ public class McpApplyChangesService {
         if (notesResult != null && !notesResult.isOk()) {
             throw new IllegalStateException(notesResult.getErrorMessage());
         }
+        if (pc.hasBlockedBy) {
+            List<ActionNext> blockers = resolvedBlockers(pc);
+            blockerService.setBlockers(session, action, blockers, webUser.getLocalDateToday(),
+                    McpActionContextSupport.truncatedNow());
+            resultItem.put("blockedBy", idsOf(blockers));
+            resultItem.put("scheduledDate", action.getNextActionDate() == null ? null
+                    : new java.sql.Date(action.getNextActionDate().getTime()).toLocalDate().toString());
+        }
         if (pc.hasProjectChange) {
             projectMutationService.applyMove(session, action, pc.project,
                     McpProjectMutationService.monotonicChangeDate(action.getNextChangeDate()));
@@ -1151,14 +1376,18 @@ public class McpApplyChangesService {
             createdActions.add(action);
         }
         pc.createdActions = createdActions;
+        // What waited on the original now waits on all of its replacements.
+        blockerService.transfer(session, original, createdActions, McpActionContextSupport.truncatedNow());
         resultItem.put("cancelledActionNextId", Integer.valueOf(original.getActionNextId()));
         resultItem.put("createdActionNextIds", createdIds);
     }
 
-    private void applyRemove(Session session, PreparedChange pc) {
+    private void applyRemove(Session session, WebUser webUser, PreparedChange pc) {
         pc.action.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
         pc.action.setNextChangeDate(McpActionContextSupport.truncatedNow());
         session.update(pc.action);
+        // Cancelling something other actions wait on lets them go ahead, as completing it does.
+        blockerService.actionClosed(session, webUser, pc.action);
     }
 
     /**
@@ -1302,6 +1531,12 @@ public class McpApplyChangesService {
             String slotReason = pc.timeSlot == null ? "Cleared part of day"
                     : "Set part of day to " + pc.timeSlot.getLabel();
             changeReason = changeReason == null ? slotReason : changeReason + "; " + slotReason;
+        }
+        if (pc.hasBlockedBy && ("update_action".equals(pc.type) || "create_action".equals(pc.type))) {
+            List<ActionNext> blockers = resolvedBlockers(pc);
+            String blockReason = blockers.isEmpty() ? "No longer waits on other actions"
+                    : "Waits on " + describeCreatedIds(blockers);
+            changeReason = changeReason == null ? blockReason : changeReason + "; " + blockReason;
         }
         if (pc.linkedCopies != null && !pc.linkedCopies.isEmpty()) {
             String shareReason = "Shared with linked projects as " + describeCreatedIds(pc.linkedCopies);
@@ -1543,6 +1778,13 @@ public class McpApplyChangesService {
         String attentionMode;
         boolean hasTimeSlot;
         TimeSlot timeSlot;
+
+        // blockedBy (create_action, update_action): existing blockers and earlier create_actions
+        boolean hasBlockedBy;
+        final List<ActionNext> blockers = new ArrayList<ActionNext>();
+        final List<PreparedChange> blockerRefs = new ArrayList<PreparedChange>();
+        /** This change's blocked action (and twins) in the batch's "waits on" graph. */
+        Set<Integer> blockedGraphIds = new HashSet<Integer>();
 
         // reschedule_action (presence flags; null value means clear)
         boolean hasScheduledDate;

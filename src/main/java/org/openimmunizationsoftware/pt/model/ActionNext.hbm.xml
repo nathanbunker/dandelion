@@ -61,7 +61,6 @@
     <property name="templateActionNextId" type="java.lang.Integer">
       <column name="template_action_next_id" />
     </property>
-    <many-to-one name="blockedBy" column="blocked_by_id" class="ActionNext" lazy="proxy" fetch="select"/>
     <many-to-one name="actionSet" column="action_set_id" class="ActionSet" lazy="proxy" fetch="select"/>
     <property name="linkUrl" type="string">
       <column name="link_url" length="1200" />

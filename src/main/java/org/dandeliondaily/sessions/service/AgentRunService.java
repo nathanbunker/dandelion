@@ -423,12 +423,7 @@ public class AgentRunService {
     }
 
     private boolean blocksOthers(Session session, ActionNext action) {
-        Query query = session.createQuery("select count(*) from ActionNext an where an.blockedBy.actionNextId = :id "
-                + "and an.nextActionStatusString = :ready");
-        query.setParameter("id", Integer.valueOf(action.getActionNextId()));
-        query.setParameter("ready", ProjectNextActionStatus.READY.getId());
-        Number count = (Number) query.uniqueResult();
-        return count != null && count.intValue() > 0;
+        return new org.dandeliondaily.shared.service.ActionBlockerService().blocksOpenAction(session, action);
     }
 
     /** A locking read (see EligibleAgentWorkService.latestRun) of this user's active attempts. */

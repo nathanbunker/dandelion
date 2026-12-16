@@ -33,3 +33,10 @@ Fix wanted:
 - Stop echoing the password back into the form's `value` attribute when a sign-in fails.
 - Scrub existing access logs (local and production) of `password=` values, and change the affected
   password.
+
+## OI-5: Drop action_next.blocked_by_id after 5.32 settles
+
+*Logged 2026-12-16.* 5.32.0 moved "waits on" links to `action_next_blocker` (v5.22.sql) and stopped
+reading or writing `action_next.blocked_by_id`. The column was kept so a rollback to 5.31 still finds
+its old values. Once 5.32 has run in production for a while, drop the column and its index
+`idx_pan_blocked_by_id` in a new migration.

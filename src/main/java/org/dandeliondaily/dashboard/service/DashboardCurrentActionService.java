@@ -308,10 +308,8 @@ public class DashboardCurrentActionService {
         } else if (WORK_STATUS_BLOCKED.equals(workStatus) && followUpAction != null) {
             saveStandaloneActionTaken(appReq, actionToWork, actionTakenText, outcomeNote);
             Transaction blockTrans = dataSession.beginTransaction();
-            actionToWork.setBlockedBy(followUpAction);
-            actionToWork.setNextActionDate(null);
-            actionToWork.setNextChangeDate(new Date());
-            dataSession.update(actionToWork);
+            new org.dandeliondaily.shared.service.ActionBlockerService().block(dataSession, actionToWork,
+                    java.util.Collections.singletonList(followUpAction), new Date());
             blockTrans.commit();
         } else if (WORK_STATUS_IN_PROGRESS.equals(workStatus)) {
             saveStandaloneActionTaken(appReq, actionToWork, actionTakenText, outcomeNote);

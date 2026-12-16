@@ -32,6 +32,30 @@ Tools are task-oriented rather than raw CRUD:
   `delete_tracker_narrative`, `generate_tracker_narrative`,
   `regenerate_tracker_narrative`.
 
+### Blocked by: actions that wait on other actions (5.32)
+
+Requires `src/db/v5.22.sql` (adds `action_next_blocker`; copies over the old single
+`action_next.blocked_by_id` links that still held).
+
+- `create_action` and `update_action` take `blockedBy`: a list of what the action waits on. Each entry is an
+  open action's id or `{"actionChangeIndex": n}` for an earlier `create_action` in the same batch. On
+  `update_action` it replaces the whole list; `[]` clears it and puts the action on today (follow it with a
+  `reschedule_action` in the same batch for another day).
+- A blocked action has no scheduled date, so it stays off the dashboard. When the **last** action it waits on is
+  completed or cancelled, by any path (dashboard, Focused Action, phone, close-out, `complete_action`,
+  `remove_action`), it comes back today. `split_action` moves the wait onto all of the replacements.
+- Rejected: an action waiting on itself or its linked twin, loops (A waits on B waits on A, also across one
+  batch), closed or template-root blockers, more than 10 blockers, `scheduledDate` together with blockers,
+  `reschedule_action` giving a blocked action a date, blocking a template-generated action, and waiting on an
+  action that the same batch completes, removes or splits.
+- A linked-project action's twins wait too.
+- Reads (`search_actions`, `get_planning_context`, `get_project_context`, `list_agent_work`) carry `blockedBy`
+  (what the action waits on: id, description, status, scheduledDate) and `blocks` (open actions waiting on it).
+  Each is left out when empty.
+
+The UI's "Blocked: wait on the next step" (dashboard and Focused Action), the phone's Block and the mobile
+pages' Schedule & Block use the same `ActionBlockerService`, so they add to the same list.
+
 ### Outcome notes and action threads (5.15)
 
 Requires `src/db/v5.14.sql` (adds `action_taken.action_note` and `action_next.follows_action_next_id`).

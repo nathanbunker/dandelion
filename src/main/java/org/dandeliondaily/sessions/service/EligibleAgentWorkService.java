@@ -135,7 +135,7 @@ public class EligibleAgentWorkService {
         if (!ProjectNextActionStatus.READY.getId().equals(action.getNextActionStatusString())) {
             return "not_open";
         }
-        if (action.getBlockedBy() != null) {
+        if (new org.dandeliondaily.shared.service.ActionBlockerService().isBlocked(session, action)) {
             return "blocked";
         }
         if (!isDue(webUser.toLocalDate(action.getNextActionDate()), today)) {

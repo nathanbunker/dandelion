@@ -2,7 +2,6 @@ package org.dandeliondaily.sessions.service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -408,8 +407,9 @@ public class CloseOutService {
             }
         }
 
-        // Actions this close-out unblocks (completing or cancelling what they wait on).
-        for (ActionNext blocked : blockedBy(session, blockerSources)) {
+        // Actions this close-out unblocks: everything they wait on is completed or cancelled here.
+        for (ActionNext blocked : new org.dandeliondaily.shared.service.ActionBlockerService()
+                .wouldUnblock(session, blockerSources)) {
             if (touched.contains(Integer.valueOf(blocked.getActionNextId()))) {
                 plan.errors.add("#" + blocked.getActionNextId()
                         + " waits on an action closed here and is also changed; change it afterwards.");
@@ -482,22 +482,6 @@ public class CloseOutService {
             plan.errors.add(staleMessage(action));
         }
         return action;
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<ActionNext> blockedBy(Session session, Collection<ActionNext> blockers) {
-        List<ActionNext> result = new ArrayList<ActionNext>();
-        Set<Integer> seen = new HashSet<Integer>();
-        for (ActionNext blocker : blockers) {
-            Query query = session.createQuery("from ActionNext where blockedBy.actionNextId = :id order by actionNextId");
-            query.setParameter("id", Integer.valueOf(blocker.getActionNextId()));
-            for (ActionNext blocked : (List<ActionNext>) query.list()) {
-                if (seen.add(Integer.valueOf(blocked.getActionNextId()))) {
-                    result.add(blocked);
-                }
-            }
-        }
-        return result;
     }
 
     private Row row(Session session, WebUser webUser, ActionNext action, String role) {

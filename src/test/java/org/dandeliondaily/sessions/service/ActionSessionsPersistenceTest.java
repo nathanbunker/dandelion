@@ -110,7 +110,7 @@ public class ActionSessionsPersistenceTest {
         exec("delete from agent_run", "delete from agent_prep_target", "delete from action_agent_config",
                 "delete from action_session", "delete from action_launch", "delete from project_folder",
                 "delete from bill_entry", "delete from action_taken", "delete from action_change_log",
-                "update action_next set blocked_by_id = null", "delete from action_next", "delete from action_set",
+                "delete from action_next_blocker", "delete from action_next", "delete from action_set",
                 "delete from project", "delete from workspace_member", "delete from workspace",
                 "delete from web_user", "delete from project_contact", "delete from tracker_keys where key_id = 'as-fixture'");
         exec("insert into project_contact (contact_id, name_last, name_first) values (" + CONTACT_ID + ", 'Fixture', 'AS'),"
@@ -169,7 +169,8 @@ public class ActionSessionsPersistenceTest {
         Connection c = DriverManager.getConnection(url, user, password);
         try {
             ResultSet rs = c.createStatement().executeQuery("select action_next_id, next_action_status, next_description, "
-                    + "next_action_date, next_change_date, blocked_by_id, next_notes from action_next order by action_next_id");
+                    + "next_action_date, next_change_date, (select group_concat(blocker_action_next_id) from action_next_blocker "
+                    + "where blocked_action_next_id = action_next.action_next_id), next_notes from action_next order by action_next_id");
             StringBuilder sb = new StringBuilder();
             while (rs.next()) {
                 for (int i = 1; i <= 7; i++) {
@@ -1480,7 +1481,8 @@ public class ActionSessionsPersistenceTest {
         int twinThere = action(OTHER_PROJECT_ID, "shared task", today(), null, null, null, Integer.valueOf(900500));
         int bystander = action(OTHER_PROJECT_ID, "unrelated", today(), null, null);
         int blocked = action(OTHER_PROJECT_ID, "waits on draft", null, null, null);
-        exec("update action_next set blocked_by_id = " + closed + " where action_next_id = " + blocked);
+        exec("insert into action_next_blocker (blocked_action_next_id, blocker_action_next_id, created_date) values ("
+                + blocked + ", " + closed + ", now())");
         CloseOutService.Request request = closeOut(closed);
         CloseOutService.ChangeSpec change = change(twinHere, "reschedule");
         change.scheduledDate = today().plusDays(3);
@@ -1501,7 +1503,8 @@ public class ActionSessionsPersistenceTest {
         assertEquals(today().plusDays(3).toString(), string("select next_action_date from action_next where action_next_id = " + twinThere));
         assertEquals(bystanderBefore, string("select concat_ws('|', next_description, next_action_date, next_change_date) "
                 + "from action_next where action_next_id = " + bystander));
-        assertNull(string("select blocked_by_id from action_next where action_next_id = " + blocked));
+        assertEquals(0, count("select count(*) from action_next_blocker where blocked_action_next_id = " + blocked));
+        assertEquals(today().toString(), string("select next_action_date from action_next where action_next_id = " + blocked));
     }
 
     @Test
