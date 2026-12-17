@@ -245,7 +245,7 @@ public class SessionRulesTest {
     }
 
     @Test
-    public void closeOutSuccessorTakesAnEstimateAndDefaultsTo20() {
+    public void closeOutSuccessorTakesAnEstimateAndDefaultsTo15() {
         CloseOutService.Request request = CloseOutJson.parse("{\"completionDescription\":\"x\",\"successors\":["
                 + "{\"description\":\"Review proposal\",\"estimateMinutes\":30},{\"description\":\"Call Kim\"}]}",
                 4, false, false);
@@ -253,7 +253,7 @@ public class SessionRulesTest {
         assertEquals(30, request.successors.get(0).estimateOrDefault(true));
         assertEquals(30, request.successors.get(0).estimateOrDefault(false));
         assertNull(request.successors.get(1).estimateMinutes);
-        assertEquals(20, request.successors.get(1).estimateOrDefault(true));
+        assertEquals(15, request.successors.get(1).estimateOrDefault(true));
         // Personal (non-billable) next actions have no estimate.
         assertEquals(0, request.successors.get(1).estimateOrDefault(false));
     }

@@ -12,7 +12,7 @@ import java.util.List;
 public final class ActionDescriptionGuide {
 
     /** Estimate given to an action an agent creates without one: the person's attention time. */
-    public static final int DEFAULT_ESTIMATE_MINUTES = 20;
+    public static final int DEFAULT_ESTIMATE_MINUTES = 15;
 
     /** Descriptions longer than this get a warning (never an error). */
     public static final int SHORT_DESCRIPTION = 40;
@@ -25,8 +25,9 @@ public final class ActionDescriptionGuide {
 
     /** Tool-description text for an estimateMinutes field. */
     public static final String ESTIMATE_HINT = "0-480; default " + DEFAULT_ESTIMATE_MINUTES + ". The person's "
-            + "attention time, not elapsed time or an agent's run time: for an agent task, the time to start it, "
-            + "review it and look at the results; for something they do themselves, the time to do it.";
+            + "attention time only, never an agent's run time. Start an agent: 5. Review an agent's work and "
+            + "give feedback: 10-15. Focus work: what it takes them, agreed with them; if it is over 60, ask "
+            + "whether it should be split.";
 
     private ActionDescriptionGuide() {
     }

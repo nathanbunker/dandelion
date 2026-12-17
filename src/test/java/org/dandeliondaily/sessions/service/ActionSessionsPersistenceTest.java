@@ -1230,12 +1230,12 @@ public class ActionSessionsPersistenceTest {
         assertTrue(plan.warnings.get(0).startsWith("Next action 2 is 76 characters"));
         assertTrue(plan.warnings.get(1).contains("starts with the project name"));
         Map<String, Object> wordyRow = CloseOutService.rowMap(plan.rows.get(plan.rows.size() - 1));
-        assertEquals(Integer.valueOf(20), ((Map<?, ?>) wordyRow.get("after")).get("estimateMinutes"));
+        assertEquals(Integer.valueOf(15), ((Map<?, ?>) wordyRow.get("after")).get("estimateMinutes"));
         confirm(request, plan);
         Map<String, Object> result = apply(request, null);
         List<?> ids = (List<?>) result.get("successorActionNextIds");
         assertEquals("45", string("select next_time_estimate from action_next where action_next_id = " + ids.get(0)));
-        assertEquals("20", string("select next_time_estimate from action_next where action_next_id = " + ids.get(1)));
+        assertEquals("15", string("select next_time_estimate from action_next where action_next_id = " + ids.get(1)));
 
         int other = action(PROJECT_ID, "another", today(), null, null);
         CloseOutService.Request bad = closeOut(other);

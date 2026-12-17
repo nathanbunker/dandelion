@@ -35,7 +35,11 @@ public class CloseOutActionTool implements McpTool {
     }
 
     /** When to create a next action at all; also used by apply_changes' complete_action followUp. */
-    public static final String NEXT_ACTION_BALANCE = "Most actions end with no next action. Create one "
+    public static final String NEXT_ACTION_BALANCE = "Most actions end with no next action. When the "
+            + "work continues as agent steps and reviews, the next action is the one next step, never several: "
+            + "a start (about 5 minutes, CONCURRENT) or a review (10-15 minutes), scheduled today (Might if "
+            + "today is full); where the sequence goes after that belongs in the plan or the outcomeNote. "
+            + "Otherwise create one "
             + "only, and only when the person says yes, for a key thing that would otherwise be lost: something "
             + "they must do, by a date or for someone else, that no other open action or template already covers. "
             + "A template-generated (recurring) action already gets its next occurrence from its template, so "
@@ -69,7 +73,7 @@ public class CloseOutActionTool implements McpTool {
                 + "(non-billable) successors have no estimate: omit it (0). Successors take the closed action's "
                 + "attentionMode unless one is given: closing a CONCURRENT action (an attended agent session) "
                 + "usually means its next step is concurrent too, and then estimateMinutes is only the time the "
-                + "person spends starting, checking in and reviewing, not how long the agent works. "
+                + "person spends starting it (about 5), not how long the agent works; the review is its own step. "
                 + "The preview returns warnings for "
                 + "descriptions over " + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with "
                 + "the project name; fix them or show them to the person before applying.";
