@@ -17,22 +17,11 @@ production. InteropHub's dev-mode magic-link bypass (the `interophub-dev-signin`
 to follow. Once it exists, document it here or in `docs/MCP-Codex-Setup.md`, and consider a
 matching skill.
 
-## OI-4: Passwords written to access logs by GET sign-ins (fix needed)
-
-*Logged 2026-12-15.* Tomcat's access log on the local deploy has sign-ins recorded as
-`GET /dandelion/LoginServlet?username=...&password=...&action=Login`, with the password in plain
-text (seen on 12/04, 12/05, 12/06, 12/07 and 12/15). The login form itself is `method="POST"`, but
-`LoginServlet.doGet` accepts the same parameters, so whatever sends them as a query string (a
-browser or password-manager autofill, a bookmark, an old link) signs in and leaves the password in
-the log, browser history and any proxy logs. Production likely behaves the same; not yet checked.
-
-Fix wanted:
-- Refuse username/password sign-in on GET (redirect to the login page without signing in); only POST
-  may carry credentials.
-- Find what is sending the GET (check the browser's saved entries and the production access log).
-- Stop echoing the password back into the form's `value` attribute when a sign-in fails.
-- Scrub existing access logs (local and production) of `password=` values, and change the affected
-  password.
+*Update 2026-12-17 (5.33.0):* the web UI half is done. The login page offers a "Local Dev
+Sign-In" form (pick a user, no password) when the `dandelion.devSignIn` switch is `true` outside the
+database (Tomcat context parameter, Java system property, or `DANDELION_DEV_SIGNIN`) and the
+request comes from localhost without proxy headers. This machine sets it in Tomcat's
+`conf/context.xml`. Still open: a dev path for the MCP/API's OAuth.
 
 ## OI-5: Drop action_next.blocked_by_id after 5.32 settles
 
@@ -40,3 +29,10 @@ Fix wanted:
 reading or writing `action_next.blocked_by_id`. The column was kept so a rollback to 5.31 still finds
 its old values. Once 5.32 has run in production for a while, drop the column and its index
 `idx_pan_blocked_by_id` in a new migration.
+
+## OI-6: Plaintext passwords still used by the device sign-in API
+
+*Logged 2026-12-17.* 5.33.0 removed password sign-in from the web login page (it had put passwords
+in access logs when sent by GET). `web_user.password` is still stored in plain text, and
+`DeviceService.signIn` (`POST /api/v1/devices`, JSON body) still checks it. If the phone app stops
+using it, remove that path and clear the column in a migration; if it stays, hash the passwords.

@@ -23,6 +23,7 @@ import org.hibernate.Query;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.openimmunizationsoftware.pt.AppReq;
+import org.openimmunizationsoftware.pt.DevSignIn;
 import org.openimmunizationsoftware.pt.WorkspaceRegistry;
 import org.openimmunizationsoftware.pt.manager.MailManager;
 import org.openimmunizationsoftware.pt.manager.TimeTracker;
@@ -38,6 +39,8 @@ import org.openimmunizationsoftware.pt.model.WebUser;
 public class LoginServlet extends ClientServlet {
 
   private static final String ACTION_LOGIN = "Login";
+  private static final String ACTION_DEV_SIGN_IN = "DevSignIn";
+  private static final String PARAM_DEV_WEB_USER_ID = "devWebUserId";
   private static final String ACTION_LOGOUT = "Logout";
   private static final String ACTION_SEND_MAGIC_LINK = "Send Magic Link";
   private static final String ACTION_MAGIC_LOGIN = "MagicLogin";
@@ -73,11 +76,20 @@ public class LoginServlet extends ClientServlet {
       String action = appReq.getAction();
       PrintWriter out = appReq.getOut();
       boolean loginSuccess = false;
+      boolean isPost = "POST".equalsIgnoreCase(request.getMethod());
+      boolean devSignInAllowed = DevSignIn.isAllowed(getServletContext(), request);
       if (action != null) {
         if (action.equals(ACTION_LOGIN)) {
-          loginSuccess = login(request, appReq, dataSession, loginSuccess);
+          // Password sign-in was removed (OI-4): it put passwords in access logs when sent by GET.
+          appReq.setMessageProblem("Password sign-in is no longer available. Use an email sign-in link.");
+        } else if (action.equals(ACTION_DEV_SIGN_IN)) {
+          if (isPost && devSignInAllowed) {
+            loginSuccess = devSignIn(request, appReq, dataSession);
+          }
         } else if (action.equals(ACTION_SEND_MAGIC_LINK)) {
-          sendMagicLink(request, appReq, dataSession);
+          if (isPost) {
+            sendMagicLink(request, appReq, dataSession);
+          }
         } else if (action.equals(ACTION_MAGIC_LOGIN)) {
           if ("GET".equalsIgnoreCase(request.getMethod())) {
             renderMagicLinkConfirmationPage(request, appReq, dataSession);
@@ -85,7 +97,9 @@ public class LoginServlet extends ClientServlet {
           }
           loginSuccess = loginWithMagicLink(request, appReq, dataSession, false);
         } else if (action.equals(ACTION_MAGIC_LOGIN_CONFIRM)) {
-          loginSuccess = loginWithMagicLink(request, appReq, dataSession, true);
+          if (isPost) {
+            loginSuccess = loginWithMagicLink(request, appReq, dataSession, true);
+          }
         } else if (action.equals(ACTION_LOGOUT)) {
           appReq.logout();
           response.sendRedirect("LoginServlet");
@@ -93,14 +107,6 @@ public class LoginServlet extends ClientServlet {
         }
       }
       if (!loginSuccess) {
-        String username = request.getParameter("username");
-        if (username == null) {
-          username = "";
-        }
-        String password = request.getParameter("password");
-        if (password == null) {
-          password = "";
-        }
         String magicEmail = request.getParameter(PARAM_MAGIC_EMAIL);
         if (magicEmail == null) {
           magicEmail = "";
@@ -114,7 +120,7 @@ public class LoginServlet extends ClientServlet {
           boolean emailEnabled = TrackerKeysManager.getApplicationKeyValueBoolean(
               TrackerKeysManager.KEY_SYSTEM_EMAIL_ENABLE, false, dataSession);
           printHtmlHead(appReq);
-          printLoginForm(out, username, password, magicEmail, uiMode, emailEnabled);
+          printLoginForm(out, magicEmail, uiMode, emailEnabled, devSignInAllowed, dataSession);
           printHtmlFoot(appReq);
         } catch (Exception e) {
           e.printStackTrace();
@@ -134,7 +140,7 @@ public class LoginServlet extends ClientServlet {
           boolean emailEnabled = TrackerKeysManager.getApplicationKeyValueBoolean(
               TrackerKeysManager.KEY_SYSTEM_EMAIL_ENABLE, false, dataSession);
           printHtmlHead(appReq);
-          printLoginForm(out, "", "", "", "desktop", emailEnabled);
+          printLoginForm(out, "", "desktop", emailEnabled, devSignInAllowed, dataSession);
           printHtmlFoot(appReq);
           return;
         }
@@ -155,41 +161,30 @@ public class LoginServlet extends ClientServlet {
     }
   }
 
-  private boolean login(HttpServletRequest request, AppReq appReq, Session dataSession,
-      boolean loginSuccess) {
-    String username = request.getParameter("username");
-    String password = request.getParameter("password");
-    String message = null;
-    if (username != null && username.length() > 0 && password != null && password.length() > 0) {
-
-      Query query = dataSession.createQuery("from WebUser where username = ? and password = ?");
-      query.setParameter(0, username);
-      query.setParameter(1, password);
-      @SuppressWarnings("unchecked")
-      List<WebUser> webUserList = query.list();
-
-      if (webUserList.size() > 0) {
-        WebUser webUser = hydrateWebUserForSession(dataSession, webUserList.get(0).getWebUserId());
-        webUser.setLastLoginDate(new Date());
-        Transaction trans = dataSession.beginTransaction();
-        dataSession.update(webUser);
-        trans.commit();
-
-        String welcomeMessage = initializeUserSession(appReq, dataSession, webUser);
-        RememberMeManager.issueRememberMeCookie(appReq.getResponse(), webUser, dataSession);
-        loginSuccess = true;
-        message = welcomeMessage;
-
-      } else {
-        message = "Invalid username or password";
-      }
-    } else {
-      message = "Username and password required";
+  /**
+   * Local development sign-in: signs in as the chosen user without a password. The caller has
+   * already checked {@link DevSignIn#isAllowed}.
+   */
+  private boolean devSignIn(HttpServletRequest request, AppReq appReq, Session dataSession) {
+    int webUserId;
+    try {
+      webUserId = Integer.parseInt(request.getParameter(PARAM_DEV_WEB_USER_ID));
+    } catch (NumberFormatException e) {
+      appReq.setMessageProblem("Choose a user to sign in as");
+      return false;
     }
-    if (message != null) {
-      appReq.setMessageProblem(message);
+    WebUser webUser = hydrateWebUserForSession(dataSession, webUserId);
+    if (webUser == null) {
+      appReq.setMessageProblem("Unknown user");
+      return false;
     }
-    return loginSuccess;
+    webUser.setLastLoginDate(new Date());
+    Transaction trans = dataSession.beginTransaction();
+    dataSession.update(webUser);
+    trans.commit();
+    appReq.setMessageConfirmation(initializeUserSession(appReq, dataSession, webUser));
+    RememberMeManager.issueRememberMeCookie(appReq.getResponse(), webUser, dataSession);
+    return true;
   }
 
   private boolean loginWithMagicLink(HttpServletRequest request, AppReq appReq, Session dataSession,
@@ -509,39 +504,17 @@ public class LoginServlet extends ClientServlet {
     }
   }
 
-  private void printLoginForm(PrintWriter out, String username, String password, String magicEmail,
-      String uiMode, boolean emailEnabled) {
-    String escapedUsername = escapeHtml(username);
-    String escapedPassword = escapeHtml(password);
+  private void printLoginForm(PrintWriter out, String magicEmail, String uiMode,
+      boolean emailEnabled, boolean devSignInAllowed, Session dataSession) {
     String escapedMagicEmail = escapeHtml(magicEmail);
 
+    if (devSignInAllowed) {
+      printDevSignInForm(out, uiMode, dataSession);
+    }
     if (!emailEnabled) {
-      out.println("<form action=\"LoginServlet\" method=\"POST\">");
-      out.println("<table>");
-      out.println("  <tr>");
-      out.println("    <td>Username</td>");
-      out.println("    <td><input type=\"text\" name=\"username\" value=\"" + escapedUsername + "\"></td>");
-      out.println("  </tr>");
-      out.println("  <tr>");
-      out.println("    <td>Password</td>");
-      out.println(
-          "    <td><input type=\"password\" name=\"password\" value=\"" + escapedPassword + "\"></td>");
-      out.println("  </tr>");
-      out.println("  <tr>");
-      out.println("    <td>Mode</td>");
-      out.println("    <td>");
-      out.println("      <input type=\"radio\" name=\"uiMode\" value=\"desktop\""
-          + (uiMode.equals("desktop") ? " checked" : "") + "> Desktop");
-      out.println("      <input type=\"radio\" name=\"uiMode\" value=\"mobile\""
-          + (uiMode.equals("mobile") ? " checked" : "") + "> Mobile");
-      out.println("    </td>");
-      out.println("  </tr>");
-      out.println("  <tr>");
-      out.println(
-          "    <td colspan=\"2\" align=\"right\"><input type=\"submit\" name=\"action\" value=\"Login\"></td>");
-      out.println("  </tr>");
-      out.println("</table>");
-      out.println("</form>");
+      if (!devSignInAllowed) {
+        out.println("<p>Sign-in is by email link, and email is turned off on this server.</p>");
+      }
     } else {
       out.println("<form action=\"LoginServlet\" method=\"POST\">");
       out.println("<table>");
@@ -561,6 +534,48 @@ public class LoginServlet extends ClientServlet {
       out.println("</form>");
     }
     out.println("<p>&nbsp;</p>");
+  }
+
+  private void printDevSignInForm(PrintWriter out, String uiMode, Session dataSession) {
+    Query query = dataSession.createQuery(
+        "from WebUser where registrationStatus = :activeStatus order by username");
+    query.setParameter("activeStatus", WebUser.REGISTRATION_STATUS_ACTIVE);
+    @SuppressWarnings("unchecked")
+    List<WebUser> webUserList = query.list();
+
+    out.println("<form action=\"LoginServlet\" method=\"POST\">");
+    out.println("<input type=\"hidden\" name=\"action\" value=\"" + ACTION_DEV_SIGN_IN + "\">");
+    out.println("<table>");
+    out.println("  <tr>");
+    out.println("    <td colspan=\"2\"><b>Local Dev Sign-In</b> (this machine only)</td>");
+    out.println("  </tr>");
+    out.println("  <tr>");
+    out.println("    <td>User</td>");
+    out.println("    <td><select name=\"" + PARAM_DEV_WEB_USER_ID + "\">");
+    for (WebUser webUser : webUserList) {
+      String label = webUser.getUsername();
+      if (webUser.getEmailAddress() != null && !webUser.getEmailAddress().equals("")) {
+        label = label + " (" + webUser.getEmailAddress() + ")";
+      }
+      out.println("      <option value=\"" + webUser.getWebUserId() + "\">" + escapeHtml(label)
+          + "</option>");
+    }
+    out.println("    </select></td>");
+    out.println("  </tr>");
+    out.println("  <tr>");
+    out.println("    <td>Mode</td>");
+    out.println("    <td>");
+    out.println("      <input type=\"radio\" name=\"uiMode\" value=\"desktop\""
+        + (uiMode.equals("desktop") ? " checked" : "") + "> Desktop");
+    out.println("      <input type=\"radio\" name=\"uiMode\" value=\"mobile\""
+        + (uiMode.equals("mobile") ? " checked" : "") + "> Mobile");
+    out.println("    </td>");
+    out.println("  </tr>");
+    out.println("  <tr>");
+    out.println("    <td colspan=\"2\" align=\"right\"><input type=\"submit\" value=\"Sign In\"></td>");
+    out.println("  </tr>");
+    out.println("</table>");
+    out.println("</form>");
   }
 
   private String escapeHtml(String value) {

@@ -4,6 +4,10 @@
 
 - **App server:** Tomcat 9, running as a Windows service on **port 8089**.
 - **Local URL:** http://localhost:8089/dandelion/
+- **Local sign-in:** the login page shows a "Local Dev Sign-In" form (choose a user, no password)
+  because Tomcat's `conf/context.xml` sets `dandelion.devSignIn=true`; it only answers requests from
+  localhost. To sign in with curl: `curl -c jar -d "action=DevSignIn&devWebUserId=33" http://localhost:8089/dandelion/LoginServlet`.
+  Production has no password sign-in; it uses email magic links.
 - **Webapps folder:** `C:\Program Files\Apache Software Foundation\Tomcat 9.0\webapps`
 - **Deploy:** `mvn package` builds `target/dandelion.war` (`finalName` is `dandelion`). Copy it over
   `webapps\dandelion.war`; Tomcat redeploys it on its own. Allow about **3 minutes** before testing.

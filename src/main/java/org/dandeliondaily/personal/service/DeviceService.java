@@ -75,7 +75,7 @@ public class DeviceService {
         if (tooManyFailures(throttleKey, System.currentTimeMillis())) {
             return SignInResult.error("too_many_attempts", "Too many failed sign-ins. Try again in 15 minutes.");
         }
-        // The same check LoginServlet.login makes.
+        // The check the web login form made before password sign-in was removed from it (OI-4).
         Query query = session.createQuery("from WebUser where username = :username and password = :password");
         query.setString("username", user);
         query.setString("password", password);
