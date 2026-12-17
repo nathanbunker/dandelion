@@ -2,6 +2,18 @@
 
 A web-based project and time management application.
 
+Dandelion helps one person plan, track and report their work. It keeps projects and the actions
+that move them forward, puts each day's actions in order (Committed, Will, Might), records the
+time spent, and turns that record into daily and weekly reports. Recurring work comes from
+templates. AI agents can read and change it through its built-in MCP server
+([docs/MCP-Codex-Setup.md](docs/MCP-Codex-Setup.md)). It runs at https://dandelion-daily.org and is
+open source under the Apache License 2.0.
+
+At AIRA, the concepts, setup, agent practice, and the optional SOP and skills for staff who choose
+Dandelion are described in the Dandelion Workspace Topic Reference (`aira-dandelion`, in AIRA's
+shared files under AIRA Technology / Topic References). This README covers developing Dandelion
+itself.
+
 ## Development Guidelines
 
 ### Date/Time Handling - IMPORTANT

@@ -17,20 +17,36 @@ Tools are task-oriented rather than raw CRUD:
 
 - **Read-only**: `get_project_context`, `get_planning_context`, `get_outlook`,
   `list_outlooks`, `get_time_allocation_context`, `get_day_availability`, `get_linked_meetings`,
-  `list_projects`, `search_actions`
+  `list_projects`, `search_actions`, `list_agent_work` (known agents and the open agent actions due
+  for one of them), `list_templates` (recurring action templates with their schedules)
 - **Narrow writes** (single record, no staleness ceremony beyond a simple upsert):
   `set_outlook`, `set_day_availability`, `add_project_ai_thought`,
   `update_project_ai_thought`, `delete_project_ai_thought`, `update_project_icon` (a project's
-  emoji; `list_projects` returns the current `projectIcon`)
+  emoji; `list_projects` returns the current `projectIcon`), `update_project_folders` (a project's
+  primary and related folders, as `brain:`, `dropbox:`, `dev:` or `aira:` relative paths),
+  `update_project_review_cadence` (how often the project comes up on Project Health)
 - **Staleness-checked writes**: `update_project_language` (project description/
   focus/outcome/success criteria), `apply_changes` (batch create/update/reschedule/
   split/remove/complete on actions, private project creation, guarded action moves, and linked-meeting
-  synchronization, applied atomically -- all or nothing)
+  synchronization, applied atomically -- all or nothing), `close_out_action` (completes an action with
+  its outcome note, creates what follows it or records `noSuccessor`, and can rewrite, reschedule,
+  cancel or merge the project's other open actions; `mode=preview` by default writes nothing),
+  `update_template` (create, change, deactivate or reactivate a template; changes cascade to its
+  future open actions; pass the `asOf` from `list_templates`)
+- **Time tracking**: `get_time_entries` (one day's entries in order), `update_time_entries` (an
+  atomic batch of corrections to one day; read the day first and get approval)
+- **End-of-day review and project narratives**: `get_work_day_review` (the Review screen for one
+  date), `save_work_day_review` (a project's NOTE/DECISION/INSIGHT/RISK/OPPORTUNITY entries for that
+  date; saving marks it reviewed), and `add_project_narrative`, `update_project_narrative`,
+  `delete_project_narrative` for dated narratives on any date
 - **Tracker reports**: `get_narratives`, `get_tracker_narrative`,
   `submit_tracker_narrative`, `update_tracker_narrative`,
   `approve_tracker_narrative`, `reject_tracker_narrative`,
   `delete_tracker_narrative`, `generate_tracker_narrative`,
   `regenerate_tracker_narrative`.
+
+Every write needs the user's explicit approval in conversation first. Each tool's own description
+(returned by `tools/list`) is the full contract; the sections below record what each release added.
 
 ### Blocked by: actions that wait on other actions (5.32)
 
