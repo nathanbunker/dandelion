@@ -20,7 +20,7 @@ I-11 (build items 11 and 12) was deployed and verified on 2026-10-01; see Resolv
 
 ## Recommended Changes for the Next Build
 
-### Moved count in 5.36.0 (2026-12-18; staged, not yet in production; needs v5.23)
+### Moved count in 5.36.0 (2026-12-18; deployed to production 2026-12-18 with v5.23)
 
 Since 5.34.0 the guidance said not to move an action that had already been moved twice, but agents
 could only guess that from `[Replan]` / `[Moved]` lines in the notes. Now Dandelion keeps the count:
