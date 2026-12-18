@@ -864,6 +864,28 @@ public class ActionSessionsPersistenceTest {
     }
 
     @Test
+    public void resumingAnEndedSessionShowsItWorkingAgain() throws Exception {
+        final int actionId = action(PROJECT_ID, "resume the loader", today(), null, null);
+        final int a = launch(actionId, "start");
+        request(new Work<Object>() {
+            public Object run(Session session, WebUser webUser) {
+                return launchService.end(session, webUser, a, new Date());
+            }
+        });
+        assertEquals("ENDED", activityOf(actionId));
+        String sessionId = string("select session_id from action_session where action_next_id = " + actionId);
+        // Resume: a new launch on the same session. A's ENDED must not lock it out.
+        final int b = launch(actionId, "resume");
+        assertEquals(sessionId, string("select session_id from action_session where action_next_id = " + actionId));
+        assertEquals("WORKING", activityOf(actionId));
+        assertEquals(Boolean.TRUE, activity(b, "WAITING").get("applied"));
+        assertEquals("WAITING", activityOf(actionId));
+        // A late report from the old launch still changes nothing.
+        assertEquals(Boolean.FALSE, activity(a, "WORKING").get("applied"));
+        assertEquals("WAITING", activityOf(actionId));
+    }
+
+    @Test
     public void bailWritesNotesOnlyAndParkIsOneRetrySafeHistoryEntry() throws Exception {
         final int actionId = action(PROJECT_ID, "write the plan", today(), null, null);
         final int launchId = launch(actionId, "start");

@@ -89,6 +89,7 @@ public class ActionSessionService {
             return null;
         }
         boolean isNew = current == null;
+        Integer previousLaunchId = isNew ? null : current.getLaunchId();
         ActionSession link = isNew ? new ActionSession() : current;
         link.setActionNextId(actionNextId);
         link.setAgentKey(agentKey);
@@ -113,8 +114,16 @@ public class ActionSessionService {
             // A different session: nothing it has reported yet.
             link.setActivityState(null);
             link.setActivityDate(null);
-        } else if (link.getSessionState() == null) {
-            link.setSessionState(STATE_ACTIVE);
+        } else {
+            if (link.getSessionState() == null) {
+                link.setSessionState(STATE_ACTIVE);
+            }
+            if (launchId != null && !launchId.equals(previousLaunchId)) {
+                // The same session, opened again by a new launch (Resume): the last launch's ENDED
+                // must not lock out this one, which reports WORKING as soon as it binds.
+                link.setActivityState(null);
+                link.setActivityDate(null);
+            }
         }
         if (isNew) {
             session.save(link);
