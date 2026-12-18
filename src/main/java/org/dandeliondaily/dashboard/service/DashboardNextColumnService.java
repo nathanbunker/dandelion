@@ -214,6 +214,7 @@ public class DashboardNextColumnService {
                     : resolveProjectDisplayName(action, displayNameByActionId));
             item.setDescriptionHtml(action.getNextDescriptionForDisplay(webUser.getProjectContact()));
             item.setDescriptionPlain(n(action.getNextDescription()));
+            item.setMovedCount(action.getMovedCount());
             item.setEstimateDisplay(n(action.getNextTimeEstimateForDisplay()));
             item.setActualDisplay(n(action.getNextTimeActualForDisplay()));
             item.setStatusLabel(resolveStatusLabel(action));

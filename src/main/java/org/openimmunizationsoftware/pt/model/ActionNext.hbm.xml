@@ -101,6 +101,12 @@
     <property name="rescheduleLocked" type="yes_no">
       <column name="reschedule_locked" length="1" not-null="true" />
     </property>
+    <property name="movedCount" type="int">
+      <column name="moved_count" not-null="true" />
+    </property>
+    <property name="firstScheduledDate" type="date">
+      <column name="first_scheduled_date" />
+    </property>
     <set name="gamePointEntries" inverse="true" lazy="true" fetch="select">
       <key column="action_next_id" />
       <one-to-many class="GamePointLedger" />

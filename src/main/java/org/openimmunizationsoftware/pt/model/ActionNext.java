@@ -46,6 +46,9 @@ public class ActionNext implements java.io.Serializable {
     private String attentionMode;
     private Integer followsActionNextId;
     private ActionSet actionSet;
+    // Kept by ActionMoveInterceptor; nothing else should set these.
+    private int movedCount = 0;
+    private Date firstScheduledDate;
 
     public int getActionNextId() {
         return actionNextId;
@@ -411,6 +414,22 @@ public class ActionNext implements java.io.Serializable {
             return null;
         }
         return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    public int getMovedCount() {
+        return movedCount;
+    }
+
+    public void setMovedCount(int movedCount) {
+        this.movedCount = movedCount;
+    }
+
+    public Date getFirstScheduledDate() {
+        return firstScheduledDate;
+    }
+
+    public void setFirstScheduledDate(Date firstScheduledDate) {
+        this.firstScheduledDate = firstScheduledDate;
     }
 
     public Date getNextDeadlineDate() {

@@ -62,6 +62,7 @@ public final class McpActionContextSupport {
         map.put("status", action.getNextActionStatusString());
         map.put("asOf", toIso(action.getNextChangeDate()));
         map.put("scheduledDate", toDateOnly(action.getNextActionDate()));
+        putMoved(map, action);
         map.put("deadlineDate", toDateOnly(action.getNextDeadlineDate()));
         map.put("targetDate", toDateOnly(action.getNextTargetDate()));
         map.put("estimateMinutes", action.getNextTimeEstimate());
@@ -227,6 +228,17 @@ public final class McpActionContextSupport {
      * millis instead works for java.util.Date, java.sql.Date, and
      * java.sql.Timestamp alike.
      */
+    /**
+     * movedCount (omitted when 0, to keep payloads small) and firstScheduledDate: how often the
+     * action has been pushed to a later day, kept by ActionMoveInterceptor.
+     */
+    public static void putMoved(Map<String, Object> map, ActionNext action) {
+        if (action.getMovedCount() > 0) {
+            map.put("movedCount", Integer.valueOf(action.getMovedCount()));
+        }
+        map.put("firstScheduledDate", toDateOnly(action.getFirstScheduledDate()));
+    }
+
     public static String toIso(Date date) {
         return date == null ? null : Instant.ofEpochMilli(date.getTime()).toString();
     }

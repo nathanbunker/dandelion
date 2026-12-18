@@ -135,7 +135,7 @@ public class McpResource {
             + "Fit each day to its total (get_planning_context dayLoad: availableMinutes against plannedMinutes) "
             + "by moving focus work, not short steps. For focus work, choose the day and bucket: Committed "
             + "(it must be done that day), Will (planned for the day) or Might (if there is room), and move "
-            + "what doesn't fit to a named day. If an action has already been moved twice, don't move it "
+            + "what doesn't fit to a named day. If an action has a movedCount of 2 or more, don't move it "
             + "again: ask the person to do it now, drop it, or keep it as WOULD_LIKE_TO. Within a bucket, order by value with apply_changes "
             + "order_day: what matters most to what the person is doing goes first. "
             + "Never place work around meetings or at a time of day, and don't write notes like 'start it "

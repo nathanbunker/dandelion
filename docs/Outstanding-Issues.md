@@ -23,6 +23,13 @@ database (Tomcat context parameter, Java system property, or `DANDELION_DEV_SIGN
 request comes from localhost without proxy headers. This machine sets it in Tomcat's
 `conf/context.xml`. Still open: a dev path for the MCP/API's OAuth.
 
+*Update 2026-12-18 (5.36.0):* the local MCP doesn't need OAuth for a test: it accepts an `X-Api-Key`
+header. Insert a throwaway client into the local database
+(`INSERT INTO web_api_client (api_key, web_user_id, agent_name, enabled, create_date, workspace_id,
+client_type) VALUES ('<random>', 33, 'local test', 'Y', NOW(), 1, 'AGENT')`), call
+`http://localhost:8089/dandelion/api/v1/mcp` with `X-Api-Key: <random>`, and delete the row after.
+A `LAUNCHER` client does the same for `/api/v1/launcher/...` (e.g. a session brief).
+
 ## OI-5: Drop action_next.blocked_by_id after 5.32 settles
 
 *Logged 2026-12-16.* 5.32.0 moved "waits on" links to `action_next_blocker` (v5.22.sql) and stopped

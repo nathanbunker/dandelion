@@ -2,6 +2,10 @@
 
 Action [799607](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799607), 2026-12-18. Plan agreed; build in an agent session.
 
+**Status:** built in 5.36.0 (action [799642](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799642)),
+verified locally, WAR staged; production deploy needs `-Migration v5.23`. The optional
+`action_change_log` row per move was left out. See `docs/MCP-Feedback.md`, "Moved count in 5.36.0".
+
 ## Why
 
 Since 5.34.0 the MCP guidance says: "If an action has already been moved twice, don't move it again:

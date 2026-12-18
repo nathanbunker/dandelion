@@ -48,6 +48,17 @@ Tools are task-oriented rather than raw CRUD:
 Every write needs the user's explicit approval in conversation first. Each tool's own description
 (returned by `tools/list`) is the full contract; the sections below record what each release added.
 
+### Moved count (5.36)
+
+Every action read (`get_planning_context`, `search_actions`, `get_project_context`, `list_agent_work`
+and the session brief) carries `movedCount`, how many times the action has been pushed from a real date
+to a later day, and `firstScheduledDate`, the first date it was given. `movedCount` is left out when
+it is 0. Dandelion keeps both itself, whichever screen or tool moves the action. Not counted: setting a
+first date, pulling an action earlier, changes within a day, clearing the date (backlog) and template
+carry-forward. Template instances and templates are never counted. At `movedCount` 2 or more, don't
+move the action again: ask the person to do it now, drop it, or keep it as WOULD_LIKE_TO.
+`apply_changes` doesn't warn or block; the count is only shown. Counting began in 5.36.0 (at 0).
+
 ### Blocked by: actions that wait on other actions (5.32)
 
 Requires `src/db/v5.22.sql` (adds `action_next_blocker`; copies over the old single

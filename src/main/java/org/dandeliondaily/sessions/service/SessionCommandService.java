@@ -91,6 +91,7 @@ public class SessionCommandService {
         map.put("dashboardBucket", CloseOutService.bucketOf(webUser, action));
         map.put("scheduledDate", action.getNextActionDate() == null ? null
                 : webUser.toLocalDate(action.getNextActionDate()).toString());
+        McpActionContextSupport.putMoved(map, action);
         map.put("asOf", McpActionContextSupport.toIso(action.getNextChangeDate()));
         Project project = SessionAccess.project(session, action);
         map.put("projectId", Integer.valueOf(action.getProjectId()));

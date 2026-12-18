@@ -9,7 +9,8 @@ public class CentralControl {
 
   public static synchronized SessionFactory getSessionFactory() {
     if (factory == null) {
-      factory = new AnnotationConfiguration().configure().buildSessionFactory();
+      factory = new AnnotationConfiguration().configure()
+          .setInterceptor(new ActionMoveInterceptor()).buildSessionFactory();
     }
     return factory;
   }

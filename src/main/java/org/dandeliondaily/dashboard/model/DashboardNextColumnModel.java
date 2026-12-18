@@ -235,6 +235,15 @@ public class DashboardNextColumnModel {
         private String estimateDisplay = "";
         private String actualDisplay = "";
         private String statusLabel = "";
+        private int movedCount;
+
+        public int getMovedCount() {
+            return movedCount;
+        }
+
+        public void setMovedCount(int movedCount) {
+            this.movedCount = movedCount;
+        }
 
         public int getActionNextId() {
             return actionNextId;

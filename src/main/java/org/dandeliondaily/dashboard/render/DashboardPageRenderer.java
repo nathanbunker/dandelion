@@ -888,6 +888,18 @@ public class DashboardPageRenderer {
                 out.println("    vertical-align: top;");
                 out.println("    font-size: 12px;");
                 out.println("  }");
+                out.println("  .dd-moved-badge {");
+                out.println("    display: inline-block;");
+                out.println("    margin-left: 6px;");
+                out.println("    padding: 0 6px;");
+                out.println("    border: 1px solid #d9a441;");
+                out.println("    border-radius: 8px;");
+                out.println("    background: #fdf3df;");
+                out.println("    color: #7a5416;");
+                out.println("    font-size: 11px;");
+                out.println("    white-space: nowrap;");
+                out.println("    vertical-align: middle;");
+                out.println("  }");
                 out.println("  .dd-today-cell-action-main {");
                 out.println("    width: 42%;");
                 out.println("  }");
@@ -3241,7 +3253,8 @@ public class DashboardPageRenderer {
                                         out.println("      <tr class=\"dd-row-clickable\"" + todayRowOnclick + ">");
                                         out.println("        <td class=\"dd-today-cell-action-main\">"
                                                         + buildBillCodeDotHtml(item)
-                                                        + escapeHtml(item.getDescriptionText()) + "</td>");
+                                                        + escapeHtml(item.getDescriptionText())
+                                                        + movedBadgeHtml(item.getMovedCount()) + "</td>");
                                         out.println("        <td class=\"dd-today-cell-project\">"
                                                         + escapeHtml(item.getProjectName())
                                                         + "</td>");
@@ -3461,6 +3474,18 @@ public class DashboardPageRenderer {
                 out.println("    return ddOpenWorkdayReviewModal(button, evt);");
                 out.println("  }");
                 out.println("</script>");
+        }
+
+        /**
+         * "moved 2x" once an action has been pushed to a later day twice or more
+         * (ActionMoveInterceptor keeps the count; docs/plans/Moved Count.md).
+         */
+        static String movedBadgeHtml(int movedCount) {
+                if (movedCount < 2) {
+                        return "";
+                }
+                return " <span class=\"dd-moved-badge\" title=\"Moved to a later day " + movedCount
+                                + " times\">moved " + movedCount + "x</span>";
         }
 
         private void printTodayRowActionsCell(PrintWriter out, int actionNextId, boolean canReprioritize) {
@@ -4193,7 +4218,9 @@ public class DashboardPageRenderer {
                                                                                 + escapeHtml(truncateForTable(item
                                                                                                 .getDescriptionPlain(),
                                                                                                 60))
-                                                                                + "</a></td>");
+                                                                                + "</a>"
+                                                                                + movedBadgeHtml(item.getMovedCount())
+                                                                                + "</td>");
                                                 out.println("      <td class=\"dd-next-table-time\">"
                                                                 + escapeHtml(item.getEstimateDisplay())
                                                                 + "</td>");

@@ -20,6 +20,25 @@ I-11 (build items 11 and 12) was deployed and verified on 2026-10-01; see Resolv
 
 ## Recommended Changes for the Next Build
 
+### Moved count in 5.36.0 (2026-12-18; staged, not yet in production; needs v5.23)
+
+Since 5.34.0 the guidance said not to move an action that had already been moved twice, but agents
+could only guess that from `[Replan]` / `[Moved]` lines in the notes. Now Dandelion keeps the count:
+`action_next.moved_count` and `first_scheduled_date` (migration `v5.23.sql`), kept by one Hibernate
+interceptor (`ActionMoveInterceptor`, registered in `CentralControl`), so every path counts the same.
+A move is a date pushed from a real date to a later day while the action is open and not a template
+or template instance. Reads (`get_planning_context`, `search_actions`, `get_project_context`,
+`list_agent_work`, the session brief) show `movedCount` (omitted when 0) and `firstScheduledDate`; the
+guidance now says "movedCount of 2 or more". The dashboard shows a "moved 2x" badge from 2. No
+warning or block in `apply_changes`. No backfill: every action starts at 0. Plan:
+`docs/plans/Moved Count.md`.
+
+Verified locally: two later moves from the dashboard reschedule endpoint counted (0, 1, 2), an earlier
+move did not, the Today table showed "moved 2x", a `reschedule_action` over the local MCP counted (3),
+and all four reads showed `movedCount: 3` and `firstScheduledDate: 2026-12-18`. The plan's optional
+`action_change_log` row per move was not built (an interceptor can't safely write through the session
+it is flushing); add it later if a count ever needs explaining.
+
 ### Blocked by in 5.32.0 (2026-12-16; deployed to production 2026-12-16 with v5.22)
 
 Found 2026-11-25 while planning InteropHub review rounds: `apply_changes` had no way to make one

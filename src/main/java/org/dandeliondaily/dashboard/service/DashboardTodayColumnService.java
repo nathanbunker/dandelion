@@ -463,6 +463,7 @@ public class DashboardTodayColumnService {
             item.setProjectName(action.getProject() == null ? ""
                     : resolveProjectDisplayName(action, displayNameByActionId));
             item.setDescriptionText(n(action.getNextDescription(), ""));
+            item.setMovedCount(action.getMovedCount());
             item.setDescriptionHtml(action.getNextDescriptionForDisplay(webUser.getProjectContact()));
             item.setActionNextId(action.getActionNextId());
             item.setEstimateDisplay(displayTime(action.getNextTimeEstimateForDisplay()));

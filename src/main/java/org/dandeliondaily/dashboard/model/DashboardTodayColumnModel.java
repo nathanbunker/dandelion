@@ -226,6 +226,15 @@ public class DashboardTodayColumnModel {
         private String statusLabel = "";
         private String displayColor = "";
         private String displayDotLabel = "";
+        private int movedCount;
+
+        public int getMovedCount() {
+            return movedCount;
+        }
+
+        public void setMovedCount(int movedCount) {
+            this.movedCount = movedCount;
+        }
 
         public String getProjectName() {
             return projectName;
