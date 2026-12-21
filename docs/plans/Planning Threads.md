@@ -1,9 +1,23 @@
 ## Thinking: a level between an action and a project
 
-Status: **options only, nothing decided.** This note comes from Dandelion action
-[799740](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799740) (2026-12-21). It
-describes how Nathan works through multi-step work today, what Dandelion already has for it, and the options
-for a new middle-level concept. The trade-offs and the choice are for discussion. No code or data has changed.
+Status: **direction chosen (Option C, "Effort"), details still open.** This note comes from Dandelion
+action [799740](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799740) (2026-12-21).
+It describes how Nathan works through multi-step work today, what Dandelion already has for it, and the
+options for a new middle-level concept. No code or data has changed.
+
+### Decisions (settled 2026-12-21)
+
+- **New concept: Effort** (Option C). It sits between an action and a project. "Effort" is the name.
+- **The plan lives in one place: in Dandelion.** Not on the drive, not mirrored. FocusServlet needs the
+  current step and what's ahead, not the whole plan. Agents read and edit the plan through the MCP or
+  `dsession`. A long design document in a repo (like `docs/plans/*.md` for code work) can be linked from an
+  Effort as reference, but it doesn't hold the step list.
+- **Not A** (pre-created blocked actions): too heavy for plans that change. Blocking stays for real
+  dependencies on other people or things.
+- **Not B** (plan file on disk): FocusServlet can't see a file on the drive.
+- **Not D** (nested projects): projects are heavy, and nesting would mean redesigning every screen to tell
+  long-term projects from short-term ones. Nesting hasn't been needed: shared projects cover grouping, and
+  will cover sharing later.
 
 ---
 
@@ -208,12 +222,8 @@ Let a project have a parent. An effort becomes a child project, closed when the 
 
 ### 6. Open questions for Nathan
 
-1. **Name.** Effort, Thread, Initiative, Push, Pursuit, Mission? ("Thread" matches what the code already
-   calls the follow-on chain, and the word Nathan used, but it would change that word's meaning in the
-   code.)
-2. **Where the plan lives.** In Dandelion (authoritative, agents edit it through MCP/`dsession`), or in a
-   file that Dandelion mirrors? Or both, with Dandelion holding the short step list and the repo file
-   holding the design?
+1. ~~Name~~: settled, **Effort**.
+2. ~~Where the plan lives~~: settled, **in Dandelion only**.
 3. **Budget meaning.** Nathan's attention only (like action estimates), so agent run time doesn't count?
    Should Dandelion warn at, say, 80% of budget?
 4. **Personal efforts.** Personal actions have no estimates. Does a personal effort have a budget, or only
@@ -223,5 +233,6 @@ Let a project have a parent. An effort becomes a child project, closed when the 
 6. **How formal are the steps?** Free markdown where Dandelion just finds the numbered list, or real step
    rows (number, text, done) that the agent edits one by one?
 7. **Billing.** Does an effort take its project's bill code, with no billing of its own? (Assumed yes.)
-8. **Is nesting projects wanted for other reasons?** If so, D is worth thinking about on its own,
-   separately from this.
+8. ~~Nesting projects~~: settled, not wanted. Shared projects cover it.
+9. **Efforts in shared projects.** When a project is shared later, are its Efforts visible to the people
+   it's shared with? (Assumed yes, like its actions.)
