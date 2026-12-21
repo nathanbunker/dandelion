@@ -208,7 +208,7 @@ public final class EffortJson {
         return budget == null ? used + " used" : used + " of " + EffortService.minutesText(budget);
     }
 
-    static LocalDate toLocalDate(Date date) {
+    public static LocalDate toLocalDate(Date date) {
         if (date == null) {
             return null;
         }
@@ -216,6 +216,11 @@ public final class EffortJson {
             return ((java.sql.Date) date).toLocalDate();
         }
         return new java.sql.Date(date.getTime()).toLocalDate();
+    }
+
+    /** The Effort's asOf: what a writer sends back to show it saw the Effort as it is now. */
+    public static String asOf(Effort effort) {
+        return toIso(effort.getChangedDate());
     }
 
     static String toIso(Date date) {

@@ -1,6 +1,6 @@
 ## Plan: Efforts and Lanes
 
-Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 built in 5.38.0, reviewed and deployed to production 2026-12-21 with v5.25.** This plan comes from Dandelion action
+Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 built in 5.38.0, reviewed and deployed to production 2026-12-21 with v5.25; Phase 3 built in 5.39.0 (2026-12-21, local and staged, not deployed; no migration), awaiting review.** This plan comes from Dandelion action
 [799740](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799740) (2026-12-21). The
 design was worked out with Nathan in that session. Treat the decisions below as settled. The background
 (how multi-step work runs today and the options that were weighed) is at the end. Mockup with real data (a
@@ -210,6 +210,33 @@ building, open to review:
   plan edits are done with the agent.
 - A section on the project page listing its Efforts (active, queued with a drag order, recently concluded).
 - **Verify:** on the local deploy, using a converted real thread.
+
+**Phase 3 as built (5.39.0).** No schema change. `org.dandeliondaily.efforts.render.FocusEffortRenderer`
+draws the Effort row, its drawer and its script; `FocusedActionPageRenderer` only calls it.
+`ProjectEffortsRenderer` draws the project page section. Both write through a new
+`EffortServlet` (POST, JSON), which calls `EffortService` as MCP `update_effort` does and refuses a
+stale page (the Effort's asOf). Choices made while building, open to review:
+- **The row** sits between Notes and History. Its heading shows steps to goal, budget used and the
+  due date (amber past 80% of the budget); below that, the Effort's name with "step X of Y", then the
+  next step. It takes its own height rather than an equal share, and the page's fit script hides the
+  "Next" line first when space is short. On a short window (about 800px) the left column already
+  scrolled with Notes and History; it still does.
+- **The drawer** shows the goal and done-when, due date and budget (editable, saved together, only
+  what changed), the steps (done and dropped ones folded, the current one marked "this action" or
+  "current", Conclude last in italics), the follow-ups with an add box, and the last 12 log lines.
+  Each to-do step has move up/down and reword buttons on hover; move stops at done steps and at
+  Conclude. Adding, splitting and dropping steps are left to an agent, as planned. After a save the
+  page reloads and the drawer reopens.
+- **Make it an Effort:** when the action continues a thread and no action in it belongs to an Effort,
+  the row offers it. The drawer form takes name (the action's text by default), goal, done when, due
+  date, budget (work only) and optional steps still to come, one per line.
+- **Project page:** an Efforts section under Project Information, shown only when the project has
+  any: running Efforts (step, time, due), the queue (drag to reorder; saved as queue_position), and
+  Efforts concluded in the last 30 days with their outcome. New Efforts aren't created here.
+- Verified locally: the converted admin-reorg thread (Effort 4) shows the row and drawer; move,
+  reword, follow-up, due date and budget saved (and a stale page refused); the offer appeared on a
+  real 4-step thread and made Effort 8 from it, and was hidden on a thread already in an Effort;
+  the project page listed running and queued Efforts and a drag in Chrome reordered the queue.
 
 #### Phase 4: Lanes replace the switch bar and the Agent bar
 

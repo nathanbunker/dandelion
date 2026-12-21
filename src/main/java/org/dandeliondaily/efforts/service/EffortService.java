@@ -762,7 +762,7 @@ public class EffortService {
         return value == null ? "(none)" : value;
     }
 
-    static String minutesText(Integer minutes) {
+    public static String minutesText(Integer minutes) {
         if (minutes == null) {
             return "none";
         }

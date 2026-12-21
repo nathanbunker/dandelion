@@ -1,5 +1,7 @@
 package org.dandeliondaily.focus.render;
 
+import org.dandeliondaily.efforts.render.FocusEffortRenderer;
+
 import java.io.PrintWriter;
 import java.util.Collections;
 import java.util.List;
@@ -17,6 +19,7 @@ import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.WebUser;
 
 public class FocusedActionPageRenderer {
+        private final FocusEffortRenderer effortRenderer = new FocusEffortRenderer();
 
         private static final String SWITCH_URL_PREFIX = "FocusedActionServlet?action=switchAction&completingActionNextId=";
 
@@ -425,11 +428,16 @@ public class FocusedActionPageRenderer {
                 actionEditorRenderer.render(out, appReq, editorOpenActionNextId, "FocusedActionServlet");
 
                 renderWrapUpForm(out, action, upNext);
-                renderTimelineContextStrip(out, appReq.getWebUser(), notes, history, upNext);
+                FocusEffortRenderer.Data effortData = effortRenderer.load(appReq.getDataSession(), appReq.getWebUser(),
+                                appReq.getActiveWorkspaceId() == null ? 0 : appReq.getActiveWorkspaceId().intValue(),
+                                action, history);
+                renderTimelineContextStrip(out, appReq.getWebUser(), notes, history, upNext, effortData);
 
                 out.println("      </div>");
                 renderNotesDrawer(out, notes, action.getActionNextId());
                 renderHistoryDrawer(out, appReq.getWebUser(), history);
+                effortRenderer.renderDrawer(out, effortData);
+                effortRenderer.renderScript(out, effortData);
                 pickerRenderer.render(out, "fa-upnext-drawer", "Up next", upNext.getGroups(),
                                 upNext.getHiddenCount() > 0 ? "Nothing left in today's list that the filter shows."
                                                 : "Nothing left in today's list.",
@@ -1077,7 +1085,7 @@ public class FocusedActionPageRenderer {
          * is a button on the action.
          */
         private void renderTimelineContextStrip(PrintWriter out, WebUser webUser, String notes,
-                        ActionThreadService.Thread history, UpNextData upNext) {
+                        ActionThreadService.Thread history, UpNextData upNext, FocusEffortRenderer.Data effortData) {
                 boolean hasNotes = n(notes).trim().length() > 0;
                 out.println("        <div class=\"fa-card fa-context-strip\">");
                 out.println("          <section class=\"fa-panel fa-panel-notes\">");
@@ -1090,6 +1098,7 @@ public class FocusedActionPageRenderer {
                                 + "\" title=\"Open notes (n)\" onclick=\"faOpenDrawer('fa-notes-drawer', 'fa-notes-text')\">"
                                 + (hasNotes ? escapeHtml(n(notes)) : "No notes yet · press n") + "</div>");
                 out.println("          </section>");
+                effortRenderer.renderPanel(out, effortData);
                 renderHistoryPanel(out, webUser, history);
                 out.println("        </div>");
         }
@@ -1878,6 +1887,7 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-drawer-foot { flex: 0 0 auto; padding: 10px 12px; border-top: 1px solid var(--fa-bd-d8e0d6); }");
                 out.println("  .fa-chime-status { font-size: 12px; color: var(--fa-fg-5b6b58); }");
                 out.println("  .fa-drawer-empty { color: var(--fa-fg-8a968a); font-style: italic; }");
+                effortRenderer.printStyles(out);
                 out.println("  .fa-context-strip { padding: 4px; }");
                 out.println("  .fa-left-scroll { display: flex; flex-direction: column; }");
                 out.println("  .fa-left-scroll > * { flex: 0 0 auto; }");

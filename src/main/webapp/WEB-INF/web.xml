@@ -29,6 +29,10 @@
     <servlet-class>org.dandeliondaily.servlet.FocusedActionServlet</servlet-class>
   </servlet>
   <servlet>
+    <servlet-name>EffortServlet</servlet-name>
+    <servlet-class>org.dandeliondaily.servlet.EffortServlet</servlet-class>
+  </servlet>
+  <servlet>
     <servlet-name>CloseOutServlet</servlet-name>
     <servlet-class>org.dandeliondaily.servlet.CloseOutServlet</servlet-class>
   </servlet>
@@ -374,6 +378,10 @@
   <servlet-mapping>
     <servlet-name>FocusedActionServlet</servlet-name>
     <url-pattern>/FocusedActionServlet</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>EffortServlet</servlet-name>
+    <url-pattern>/EffortServlet</url-pattern>
   </servlet-mapping>
   <servlet-mapping>
     <servlet-name>CloseOutServlet</servlet-name>

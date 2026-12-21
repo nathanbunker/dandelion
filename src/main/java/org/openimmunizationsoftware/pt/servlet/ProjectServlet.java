@@ -191,6 +191,9 @@ public class ProjectServlet extends ClientServlet {
 
       out.println("<br>");
 
+      new org.dandeliondaily.efforts.render.ProjectEffortsRenderer().render(out, dataSession, webUser,
+          appReq.getActiveWorkspaceId() == null ? 0 : appReq.getActiveWorkspaceId().intValue(), projectId);
+
       out.println("<table class=\"boxed-fill\">");
       out.println("  <tr class=\"boxed\">");
       out.println("    <th class=\"title\" colspan=\"5\">Contacts Assigned</th>");
