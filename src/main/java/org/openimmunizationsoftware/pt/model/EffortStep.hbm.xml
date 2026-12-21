@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+"https://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping package="org.openimmunizationsoftware.pt.model">
+    <class name="EffortStep" table="effort_step">
+        <id name="effortStepId" type="int">
+            <column name="effort_step_id" />
+            <generator class="native" />
+        </id>
+        <property name="effortId" type="int">
+            <column name="effort_id" not-null="true" />
+        </property>
+        <property name="position" type="int">
+            <column name="position" not-null="true" />
+        </property>
+        <property name="stepText" type="string">
+            <column name="step_text" length="1200" not-null="true" />
+        </property>
+        <property name="stepState" type="string">
+            <column name="step_state" length="10" not-null="true" />
+        </property>
+        <property name="stepKind" type="string">
+            <column name="step_kind" length="10" not-null="true" />
+        </property>
+        <property name="actionNextId" type="java.lang.Integer">
+            <column name="action_next_id" />
+        </property>
+        <property name="doneDate" type="timestamp">
+            <column name="done_date" length="19" />
+        </property>
+        <property name="dropReason" type="string">
+            <column name="drop_reason" length="1200" />
+        </property>
+    </class>
+</hibernate-mapping>

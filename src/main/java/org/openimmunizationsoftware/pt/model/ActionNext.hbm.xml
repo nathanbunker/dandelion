@@ -107,6 +107,12 @@
     <property name="firstScheduledDate" type="date">
       <column name="first_scheduled_date" />
     </property>
+    <property name="effortId" type="java.lang.Integer">
+      <column name="effort_id" />
+    </property>
+    <property name="effortStepId" type="java.lang.Integer">
+      <column name="effort_step_id" />
+    </property>
     <set name="gamePointEntries" inverse="true" lazy="true" fetch="select">
       <key column="action_next_id" />
       <one-to-many class="GamePointLedger" />

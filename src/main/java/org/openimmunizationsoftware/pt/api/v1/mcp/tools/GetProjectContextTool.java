@@ -33,7 +33,10 @@ public class GetProjectContextTool implements McpTool {
                 + "PATCH_ALL) with the open shared projects it currently resolves to (id, name, externalSourceKey, "
                 + "externalProjectId, primaryFolder) and canShareActions; use those ids as apply_changes "
                 + "linkedProjectIds. A shared project lists linkedPrivateProjects: your own private projects in "
-                + "this workspace that link to it. Read-only.";
+                + "this workspace that link to it. "
+                + "efforts lists your active, paused and queued Efforts in the project (goal, doneWhen, dueDate, "
+                + "stepsToGoal, currentStep, nextSteps, budget); queued ones in queue order. An open action in an "
+                + "Effort has effortId, effortStepId and effort. Read-only.";
     }
 
     @Override

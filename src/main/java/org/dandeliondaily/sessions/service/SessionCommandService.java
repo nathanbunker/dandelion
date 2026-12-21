@@ -9,8 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.dandeliondaily.efforts.service.EffortJson;
+import org.dandeliondaily.efforts.service.EffortService;
 import org.dandeliondaily.mcp.service.McpActionContextSupport;
 import org.dandeliondaily.shared.render.ActionThreadView;
+import org.dandeliondaily.shared.service.ActionBlockerService;
 import org.dandeliondaily.shared.service.ActionNotesService;
 import org.dandeliondaily.shared.service.ActionThreadService;
 import org.dandeliondaily.shared.service.SharedActionSiblings;
@@ -19,6 +22,7 @@ import org.openimmunizationsoftware.pt.model.ActionLaunch;
 import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.ActionSession;
 import org.openimmunizationsoftware.pt.model.ActionTaken;
+import org.openimmunizationsoftware.pt.model.Effort;
 import org.openimmunizationsoftware.pt.model.Project;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
 import org.openimmunizationsoftware.pt.model.WebUser;
@@ -48,6 +52,7 @@ public class SessionCommandService {
     private final ActionNotesService notesService = new ActionNotesService();
     private final ActionThreadService threadService = new ActionThreadService();
     private final HistoryEntryWriter historyWriter = new HistoryEntryWriter();
+    private final EffortService effortService = new EffortService();
 
     /** The bound action, open or not, if the user may still use it. */
     ActionNext boundAction(Session session, WebUser webUser, ActionLaunch launch) {
@@ -79,7 +84,27 @@ public class SessionCommandService {
                 });
         map.put("thread", ActionThreadView.toJsonList(webUser, thread));
         map.put("threadHasMore", Boolean.valueOf(thread.isMore()));
+        putEffort(session, webUser, workspaceId, action, thread, map);
         return map;
+    }
+
+    /**
+     * The Effort this action is a step of (goal, done when, this step, the next steps, budget), so an
+     * agent starting the step knows where it is. An action in a follow-on thread without an Effort
+     * gets an offer to make one instead.
+     */
+    private void putEffort(Session session, WebUser webUser, int workspaceId, ActionNext action,
+            ActionThreadService.Thread thread, Map<String, Object> map) {
+        Effort effort = action.getEffortId() == null ? null
+                : effortService.find(session, webUser, workspaceId, action.getEffortId().intValue());
+        if (effort != null) {
+            map.put("effort", EffortJson.brief(effortService.read(session, effort), action,
+                    java.time.LocalDate.now(webUser.getZoneId())));
+        } else if (!thread.isEmpty() && ActionBlockerService.isOpen(action)) {
+            map.put("effortOffer", "This action continues a thread but isn't in an Effort. To give the thread a "
+                    + "goal, done-when, budget and a plan of steps, make it one: MCP update_effort with create.name "
+                    + "and create.fromActionNextId = " + action.getActionNextId() + " (ask the person first).");
+        }
     }
 
     Map<String, Object> actionMap(Session session, WebUser webUser, ActionNext action) {

@@ -48,6 +48,8 @@ public class ActionNext implements java.io.Serializable {
     private ActionSet actionSet;
     // Kept by ActionMoveInterceptor; nothing else should set these.
     private int movedCount = 0;
+    private Integer effortId;
+    private Integer effortStepId;
     private Date firstScheduledDate;
 
     public int getActionNextId() {
@@ -414,6 +416,24 @@ public class ActionNext implements java.io.Serializable {
             return null;
         }
         return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    /** The Effort this action belongs to (at most one), or null. Kept by EffortService. */
+    public Integer getEffortId() {
+        return effortId;
+    }
+
+    public void setEffortId(Integer effortId) {
+        this.effortId = effortId;
+    }
+
+    /** The Effort step this action is for, or null. */
+    public Integer getEffortStepId() {
+        return effortStepId;
+    }
+
+    public void setEffortStepId(Integer effortStepId) {
+        this.effortStepId = effortStepId;
     }
 
     public int getMovedCount() {

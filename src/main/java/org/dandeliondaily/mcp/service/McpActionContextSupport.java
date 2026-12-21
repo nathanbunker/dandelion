@@ -106,6 +106,13 @@ public final class McpActionContextSupport {
         if (includePrivateContext) {
             putBlocking(session, action, map);
         }
+        if (action.getEffortId() != null) {
+            map.put("effortId", action.getEffortId());
+            map.put("effortStepId", action.getEffortStepId());
+            if (includePrivateContext) {
+                map.put("effort", org.dandeliondaily.efforts.service.EffortJson.forAction(session, action));
+            }
+        }
         if (action.getFollowsActionNextId() != null) {
             map.put("followsActionNextId", action.getFollowsActionNextId());
             if (includePrivateContext) {

@@ -80,6 +80,10 @@
     <mapping resource="org/openimmunizationsoftware/pt/model/ActionSession.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/ActionLaunch.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/AgentRun.hbm.xml"/>
+    <mapping resource="org/openimmunizationsoftware/pt/model/Effort.hbm.xml"/>
+    <mapping resource="org/openimmunizationsoftware/pt/model/EffortStep.hbm.xml"/>
+    <mapping resource="org/openimmunizationsoftware/pt/model/EffortFollowUp.hbm.xml"/>
+    <mapping resource="org/openimmunizationsoftware/pt/model/EffortLog.hbm.xml"/>
     
   </session-factory>
 </hibernate-configuration>

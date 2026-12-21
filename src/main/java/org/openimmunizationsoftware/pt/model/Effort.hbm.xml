@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+"https://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping package="org.openimmunizationsoftware.pt.model">
+    <class name="Effort" table="effort">
+        <id name="effortId" type="int">
+            <column name="effort_id" />
+            <generator class="native" />
+        </id>
+        <property name="workspaceId" type="int">
+            <column name="workspace_id" not-null="true" />
+        </property>
+        <property name="webUserId" type="int">
+            <column name="web_user_id" not-null="true" />
+        </property>
+        <property name="projectId" type="int">
+            <column name="project_id" not-null="true" />
+        </property>
+        <property name="effortName" type="string">
+            <column name="effort_name" length="250" not-null="true" />
+        </property>
+        <property name="goalText" type="text">
+            <column name="goal_text" />
+        </property>
+        <property name="doneWhenText" type="text">
+            <column name="done_when_text" />
+        </property>
+        <property name="dueDate" type="date">
+            <column name="due_date" />
+        </property>
+        <property name="budgetMinutes" type="java.lang.Integer">
+            <column name="budget_minutes" />
+        </property>
+        <property name="effortStatus" type="string">
+            <column name="effort_status" length="12" not-null="true" />
+        </property>
+        <property name="queuePosition" type="java.lang.Integer">
+            <column name="queue_position" />
+        </property>
+        <property name="referenceUrl" type="string">
+            <column name="reference_url" length="1200" />
+        </property>
+        <property name="outcomeText" type="text">
+            <column name="outcome_text" />
+        </property>
+        <property name="createdDate" type="timestamp">
+            <column name="created_date" length="19" not-null="true" />
+        </property>
+        <property name="changedDate" type="timestamp">
+            <column name="changed_date" length="19" not-null="true" />
+        </property>
+        <property name="concludedDate" type="timestamp">
+            <column name="concluded_date" length="19" />
+        </property>
+    </class>
+</hibernate-mapping>

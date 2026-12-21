@@ -18,7 +18,8 @@ Tools are task-oriented rather than raw CRUD:
 - **Read-only**: `get_project_context`, `get_planning_context`, `get_outlook`,
   `list_outlooks`, `get_time_allocation_context`, `get_day_availability`, `get_linked_meetings`,
   `list_projects`, `search_actions`, `list_agent_work` (known agents and the open agent actions due
-  for one of them), `list_templates` (recurring action templates with their schedules)
+  for one of them), `list_templates` (recurring action templates with their schedules), `get_effort`
+  and `list_efforts` (Efforts: a goal with a plan of steps)
 - **Narrow writes** (single record, no staleness ceremony beyond a simple upsert):
   `set_outlook`, `set_day_availability`, `add_project_ai_thought`,
   `update_project_ai_thought`, `delete_project_ai_thought`, `update_project_icon` (a project's
@@ -32,7 +33,9 @@ Tools are task-oriented rather than raw CRUD:
   its outcome note, creates what follows it or records `noSuccessor`, and can rewrite, reschedule,
   cancel or merge the project's other open actions; `mode=preview` by default writes nothing),
   `update_template` (create, change, deactivate or reactivate a template; changes cascade to its
-  future open actions; pass the `asOf` from `list_templates`)
+  future open actions; pass the `asOf` from `list_templates`), `update_effort` (create an Effort, or
+  make one from a follow-on thread, or edit its plan with a list of operations applied together; pass
+  the `asOf` from `get_effort`)
 - **Time tracking**: `get_time_entries` (one day's entries in order), `update_time_entries` (an
   atomic batch of corrections to one day; read the day first and get approval)
 - **End-of-day review and project narratives**: `get_work_day_review` (the Review screen for one
@@ -47,6 +50,33 @@ Tools are task-oriented rather than raw CRUD:
 
 Every write needs the user's explicit approval in conversation first. Each tool's own description
 (returned by `tools/list`) is the full contract; the sections below record what each release added.
+
+### Efforts (5.37)
+
+An **Effort** is a goal of a handful to a few dozen steps over days or weeks, inside one project (design:
+`docs/plans/Efforts and Lanes.md`). It holds a goal, a checkable `doneWhen`, a due date, a budget of the
+person's attention in minutes (none for personal Efforts), a status (QUEUED, ACTIVE, PAUSED, CONCLUDED,
+DROPPED) and a plan: steps with plain whole numbers and one fixed last step, Conclude. Follow-ups are a
+separate list. Only the current step is ever a real action. The plan lives only in Dandelion.
+
+- `get_effort` reads one whole: the numbers (`stepsToGoal`, `stepCount`, `minutesUsed` from the time logged
+  on its actions, `budgetLeftMinutes`, `budgetWarning` past 80%, `daysToDue`), every step with its `stepId`,
+  number, state and action, the follow-ups, its actions and the latest log lines.
+- `list_efforts` lists your Efforts by project and status (default active, paused and queued).
+- `update_effort` creates one (`create`), or makes one from a thread (`create.fromActionNextId`, the
+  thread's open action: earlier steps become DONE, cancelled ones DROPPED, that action CURRENT), or edits
+  one (`effortId`, `asOf`, `operations`): `set`, `set_status`, `queue_position`, `add_step`, `split_step`,
+  `reword_step`, `move_step`, `drop_step`, `set_current`, `done_step`, `add_follow_up`,
+  `settle_follow_up`, `link_action`, `unlink_action`, `note`. The operations apply together; if one is
+  refused, none is. Every change writes a log line. Conclude can't be moved, dropped or reworded, and an
+  action belongs to at most one Effort, in the Effort's own project.
+- `get_project_context` and `get_planning_context` list `efforts` (active, paused and queued), and an
+  action in an Effort carries `effortId`, `effortStepId` and `effort` (name, step number of count, step
+  text, steps to goal). The session brief carries `effort` (goal, done when, this step, the next steps,
+  budget), or `effortOffer` for an open action in a thread with no Effort.
+
+Close-out doesn't move an Effort along yet (phase 2): after closing a step, use `update_effort`
+(`done_step`, then `set_current` with the new action) to keep the plan in step.
 
 ### Moved count (5.36)
 

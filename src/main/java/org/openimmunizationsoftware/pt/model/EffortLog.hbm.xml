@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+"https://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping package="org.openimmunizationsoftware.pt.model">
+    <class name="EffortLog" table="effort_log">
+        <id name="effortLogId" type="int">
+            <column name="effort_log_id" />
+            <generator class="native" />
+        </id>
+        <property name="effortId" type="int">
+            <column name="effort_id" not-null="true" />
+        </property>
+        <property name="entryDate" type="timestamp">
+            <column name="entry_date" length="19" not-null="true" />
+        </property>
+        <property name="logKind" type="string">
+            <column name="log_kind" length="20" not-null="true" />
+        </property>
+        <property name="logText" type="text">
+            <column name="log_text" not-null="true" />
+        </property>
+        <property name="effortStepId" type="java.lang.Integer">
+            <column name="effort_step_id" />
+        </property>
+    </class>
+</hibernate-mapping>

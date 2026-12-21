@@ -70,6 +70,10 @@ public class McpProjectContextService {
         result.put("openIssues", loadOpenIssuesList(session, project));
         result.put("recentNarratives", loadRecentNarrativesList(session, projectId));
         result.put("aiThoughts", loadAiThoughtsList(session, projectId));
+        if (!sharedRead && webUser != null) {
+            result.put("efforts", McpEffortSupport.efforts(session, webUser, workspaceId,
+                    java.util.Collections.singletonList(Integer.valueOf(projectId))));
+        }
         return result;
     }
 

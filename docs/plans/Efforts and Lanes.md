@@ -1,6 +1,6 @@
 ## Plan: Efforts and Lanes
 
-Status: **design settled, build plan written, nothing built yet.** This plan comes from Dandelion action
+Status: **design settled; Phase 1 built in 5.37.0 (2026-12-21, local and staged, not deployed), awaiting review.** This plan comes from Dandelion action
 [799740](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799740) (2026-12-21). The
 design was worked out with Nathan in that session. Treat the decisions below as settled. The background
 (how multi-step work runs today and the options that were weighed) is at the end. Mockup with real data (a
@@ -130,6 +130,24 @@ Each phase can be deployed on its own. Following CLAUDE.md, the UI and the MCP c
   closed steps as DONE steps and its open action as CURRENT.
 - **Verify:** create an Effort locally through the MCP, then split a step, drop one and reorder. Check that
   the numbers and log come out right, and that the Funding Diversification and admin-reorg threads convert.
+
+**Phase 1 as built (5.37.0).** Migration `src/db/v5.24.sql`; models `Effort`, `EffortStep`, `EffortFollowUp`,
+`EffortLog`; `EffortDao`; `org.dandeliondaily.efforts.service`: `EffortPlan` (the plan rules, in memory,
+unit-tested), `EffortService` (create, make from a thread, edit, read) and `EffortJson` (one JSON shape for
+the MCP, the context reads, actions and the brief). MCP tools `get_effort`, `list_efforts`, `update_effort`.
+Choices made while building, open to review:
+- Dropped steps stay in the plan (for the record) but have no number; positions given to add or move are
+  the numbers people see.
+- `split_step` keeps the step's id on its first piece, so an action pointing at it stays pointed at it.
+- `nextSteps` includes Conclude when it's next.
+- Concluding isn't possible yet: `set_status` refuses CONCLUDED (that's Phase 2's Conclude).
+- Moving an Effort to another project isn't built yet.
+- Making an Effort from a thread needs the thread's open action. The 14-step Funding Diversification
+  thread is fully closed (it ended at 799492), so it can't convert; the open Funding Diversification action
+  (799606) is a separate 3-step thread, which converted. The 13-step admin-reorg thread (799657) converted
+  as 12 DONE steps plus the current one.
+- The session brief's `effort` was checked by a unit test, not end to end (the local brief endpoint needs
+  launcher credentials).
 
 #### Phase 2: close-out moves the Effort along
 

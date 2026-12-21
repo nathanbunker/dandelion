@@ -64,6 +64,9 @@ public class McpPlanningContextService {
         result.put("scheduledActions", toActionList(session, scheduled, webUser));
         result.put("overdueActions", toActionList(session, overdue, webUser));
         result.put("dayOrder", toDayOrder(scheduledByDay, webUser));
+        if (webUser != null) {
+            result.put("efforts", McpEffortSupport.efforts(session, webUser, workspaceId, projectIds));
+        }
         // The load only means something over everything scheduled, so a filtered read has none.
         if (actionTypes.isEmpty() && projectIds.isEmpty()) {
             boolean complete = scheduled.size() < MAX_ACTIONS && overdue.size() < MAX_ACTIONS;
