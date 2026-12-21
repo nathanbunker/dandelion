@@ -13,6 +13,9 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import org.dandeliondaily.efforts.service.EffortCloseOut;
+import org.dandeliondaily.efforts.service.EffortPlan;
+import org.dandeliondaily.efforts.service.EffortService;
 import org.dandeliondaily.mcp.service.McpActionContextSupport;
 import org.dandeliondaily.sessions.service.CloseOutJson;
 import org.dandeliondaily.sessions.service.CloseOutService;
@@ -23,6 +26,9 @@ import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.openimmunizationsoftware.pt.AppReq;
 import org.openimmunizationsoftware.pt.model.ActionNext;
+import org.openimmunizationsoftware.pt.model.Effort;
+import org.openimmunizationsoftware.pt.model.EffortFollowUp;
+import org.openimmunizationsoftware.pt.model.EffortStep;
 import org.openimmunizationsoftware.pt.model.Project;
 import org.openimmunizationsoftware.pt.model.WebUser;
 import org.openimmunizationsoftware.pt.servlet.ClientServlet;
@@ -53,6 +59,8 @@ public class CloseOutServlet extends ClientServlet {
             new org.dandeliondaily.dashboard.service.DashboardCurrentActionService();
     private final ActionNotesService notesService = new ActionNotesService();
     private final ObjectMapper mapper = new ObjectMapper();
+    private final EffortCloseOut effortCloseOut = new EffortCloseOut();
+    private final EffortService effortService = new EffortService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -237,7 +245,158 @@ public class CloseOutServlet extends ClientServlet {
             }
         }
         json.put("changes", changes);
+        Map<String, Object> effort = effortFromForm(request);
+        if (effort != null) {
+            json.put("effort", effort);
+        }
         return json;
+    }
+
+    /** The Effort part of the form (see renderEffort), or null when the form had none. */
+    static Map<String, Object> effortFromForm(HttpServletRequest request) {
+        String kind = n(request.getParameter("effortKind"));
+        if (kind.length() == 0) {
+            return null;
+        }
+        Map<String, Object> effort = new LinkedHashMap<String, Object>();
+        String goalMet = n(request.getParameter("goalMet"));
+        if ("yes".equals(goalMet)) {
+            effort.put("goalMet", Boolean.TRUE);
+        } else if ("no".equals(goalMet)) {
+            effort.put("goalMet", Boolean.FALSE);
+        }
+        if (EffortCloseOut.KIND_CONCLUDE.equals(kind)) {
+            String outcome = n(request.getParameter("effortOutcome")).trim();
+            if (outcome.length() > 0) {
+                effort.put("outcome", outcome);
+            }
+            List<Map<String, Object>> followUps = new ArrayList<Map<String, Object>>();
+            String[] ids = request.getParameterValues("followUpId");
+            if (ids != null) {
+                for (String idText : ids) {
+                    int id = parseInt(idText);
+                    String disposition = n(request.getParameter("fu_" + id));
+                    if (id <= 0 || disposition.length() == 0) {
+                        continue;
+                    }
+                    Map<String, Object> choice = new LinkedHashMap<String, Object>();
+                    choice.put("followUpId", Integer.valueOf(id));
+                    choice.put("disposition", disposition);
+                    followUps.add(choice);
+                }
+            }
+            effort.put("followUps", followUps);
+            if (request.getParameter("startNextQueued") != null) {
+                effort.put("startNextQueued", Boolean.TRUE);
+            }
+        }
+        return effort;
+    }
+
+    /**
+     * The Effort this action is a step of: for a plan step, "Goal met?" and the step that comes
+     * next; for Conclude, the outcome, each open follow-up and the project's next queued Effort.
+     * The next action can be left blank: the close-out then schedules the next step today.
+     */
+    private void renderEffort(PrintWriter out, Session session, WebUser webUser, int workspaceId, ActionNext action,
+            HttpServletRequest request, boolean refill) {
+        Effort effort = effortCloseOut.effortOf(session, webUser, workspaceId, action);
+        if (effort == null || action.getEffortStepId() == null || EffortService.isClosed(effort)) {
+            return;
+        }
+        EffortService.View view = effortService.read(session, effort);
+        EffortPlan plan = view.getPlan();
+        EffortStep step = plan.find(action.getEffortStepId().intValue());
+        if (step == null || EffortPlan.STATE_DONE.equals(step.getStepState())
+                || EffortPlan.STATE_DROPPED.equals(step.getStepState())) {
+            return;
+        }
+        boolean conclude = EffortPlan.KIND_CONCLUDE.equals(step.getStepKind());
+        out.println("<h2>Effort: " + esc(effort.getEffortName()) + "</h2>");
+        out.println("<div class=\"co-effort\">");
+        out.println("<input type=\"hidden\" name=\"effortKind\" value=\""
+                + (conclude ? EffortCloseOut.KIND_CONCLUDE : EffortCloseOut.KIND_STEP) + "\">");
+        out.println("<p>This action is step " + plan.number(step) + " of " + plan.visible().size() + ": "
+                + esc(step.getStepText()) + "</p>");
+        if (effort.getGoalText() != null) {
+            out.println("<p><b>Goal:</b> " + esc(effort.getGoalText()) + "</p>");
+        }
+        out.println("<p><b>Done when:</b> " + esc(effort.getDoneWhenText() == null ? "not set" : effort.getDoneWhenText())
+                + "</p>");
+        String goalMet = refill ? n(request.getParameter("goalMet")) : "";
+        if (!conclude) {
+            EffortStep next = null;
+            for (EffortStep candidate : plan.upcoming(1)) {
+                next = candidate;
+            }
+            out.println("<p class=\"co-label\">Is the goal met?</p>");
+            out.println("<label><input type=\"radio\" name=\"goalMet\" value=\"no\" required"
+                    + ("no".equals(goalMet) ? " checked" : "") + "> No: next is "
+                    + (next == null || EffortPlan.KIND_CONCLUDE.equals(next.getStepKind())
+                            ? "nothing (no steps are left; add them with an agent, or say the goal is met)"
+                            : "step " + plan.number(next) + ": " + esc(next.getStepText()))
+                    + "</label><br/>");
+            out.println("<label><input type=\"radio\" name=\"goalMet\" value=\"yes\""
+                    + ("yes".equals(goalMet) ? " checked" : "") + "> Yes: "
+                    + leftText(Math.max(0, plan.stepsToGoal() - 1)) + "go to Conclude</label>");
+            out.println("<p class=\"co-hint\">Leave the next action below blank to schedule the next step (or "
+                    + "Conclude) for today.</p>");
+        } else {
+            out.println("<label class=\"co-label\">Outcome of the Effort (blank: the outcome note above)</label>");
+            out.println("<textarea class=\"co-wide\" name=\"effortOutcome\" rows=\"3\">"
+                    + esc(refill ? request.getParameter("effortOutcome") : "") + "</textarea>");
+            boolean any = false;
+            for (EffortFollowUp followUp : view.getFollowUps()) {
+                if (!EffortService.FOLLOW_UP_OPEN.equals(followUp.getDisposition())) {
+                    continue;
+                }
+                if (!any) {
+                    out.println("<p class=\"co-label\">Follow-ups</p>");
+                    any = true;
+                }
+                int id = followUp.getEffortFollowUpId();
+                String chosen = refill ? n(request.getParameter("fu_" + id)) : "";
+                out.println("<div><input type=\"hidden\" name=\"followUpId\" value=\"" + id + "\">"
+                        + esc(followUp.getFollowUpText()) + " <select name=\"fu_" + id + "\" required>"
+                        + "<option value=\"\">choose...</option>");
+                for (String[] option : new String[][] { { "ACTION", "an action" }, { "EFFORT", "a new queued Effort" },
+                        { "CAPTURE", "a capture (undated)" }, { "DROPPED", "drop it" } }) {
+                    out.println("<option value=\"" + option[0] + "\"" + (option[0].equals(chosen) ? " selected" : "")
+                            + ">" + option[1] + "</option>");
+                }
+                out.println("</select></div>");
+            }
+            Effort queued = null;
+            for (Effort candidate : new org.openimmunizationsoftware.pt.doa.EffortDao(session)
+                    .queued(effort.getWebUserId(), effort.getProjectId())) {
+                if (queued == null && candidate.getEffortId() != effort.getEffortId()) {
+                    queued = candidate;
+                }
+            }
+            if (queued != null) {
+                out.println("<label class=\"co-none\"><input type=\"checkbox\" name=\"startNextQueued\""
+                        + (refill && request.getParameter("startNextQueued") != null ? " checked" : "")
+                        + "> Start the next queued Effort: " + esc(queued.getEffortName())
+                        + " (leave the next action blank to schedule its first step today)</label>");
+            }
+        }
+        out.println("</div>");
+    }
+
+    private static String leftText(int left) {
+        return left == 0 ? "" : "drop the " + (left == 1 ? "step" : left + " steps") + " left and ";
+    }
+
+    private void renderEffortPreview(PrintWriter out, CloseOutService.Plan plan) {
+        if (plan.effort == null || plan.effort.effort == null) {
+            return;
+        }
+        out.println("<h3>Effort: " + esc(plan.effort.effort.getEffortName()) + "</h3>");
+        out.println("<ul class=\"co-effort\">");
+        for (String change : plan.effort.changes) {
+            out.println("<li>" + esc(change) + "</li>");
+        }
+        out.println("</ul>");
     }
 
     private void renderForm(PrintWriter out, Session session, WebUser webUser, int workspaceId, ActionNext action,
@@ -261,6 +420,7 @@ public class CloseOutServlet extends ClientServlet {
         out.println("<input type=\"number\" min=\"0\" max=\"720\" name=\"completeDuration\" value=\""
                 + esc(refill ? request.getParameter("completeDuration") : "") + "\">");
 
+        renderEffort(out, session, webUser, workspaceId, action, request, refill);
         out.println("<h2>What comes next</h2>");
         LocalDate tomorrow = webUser.getLocalDateToday().plusDays(1);
         for (int i = 0; i < SUCCESSOR_ROWS; i++) {
@@ -388,6 +548,13 @@ public class CloseOutServlet extends ClientServlet {
             }
         }
         out.println("</table>");
+        renderEffortPreview(out, plan);
+        if (plan.effort != null && plan.effort.effort != null) {
+            Map<String, Object> ref = new LinkedHashMap<String, Object>();
+            ref.put("effortId", Integer.valueOf(plan.effort.effort.getEffortId()));
+            ref.put("asOf", plan.effort.asOf);
+            confirm.add(ref);
+        }
         @SuppressWarnings("unchecked")
         Map<String, Object> json = mapper.readValue(requestJson, LinkedHashMap.class);
         json.put("confirmRows", confirm);
@@ -412,7 +579,7 @@ public class CloseOutServlet extends ClientServlet {
         out.println(".co-wide { width: 100%; box-sizing: border-box; } .co-successor { border-left: 3px solid #c8d4c4; padding: 4px 10px; margin: 8px 0; }");
         out.println(".co-none { display: block; margin: 10px 0; } .co-twins { font-size: 12px; color: #6b5420; }");
         out.println(".co-series td { background: #f4f1e8; font-style: italic; } .co-readonly { color: #777; }");
-        out.println(".co-detail { margin-top: 4px; color: #4a5d47; font-size: 12.5px; } .co-primary { font-weight: 600; } .co-hint { color: #66765f; font-size: 12px; }");
+        out.println(".co-detail { margin-top: 4px; color: #4a5d47; font-size: 12.5px; } .co-primary { font-weight: 600; } .co-effort { border-left: 3px solid #9fb7d4; padding: 4px 10px; } .co-hint { color: #66765f; font-size: 12px; }");
         out.println("</style>");
     }
 

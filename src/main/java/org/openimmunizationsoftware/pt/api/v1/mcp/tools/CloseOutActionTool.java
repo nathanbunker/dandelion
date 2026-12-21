@@ -76,8 +76,24 @@ public class CloseOutActionTool implements McpTool {
                 + "person spends starting it (about 5), not how long the agent works; the review is its own step. "
                 + "The preview returns warnings for "
                 + "descriptions over " + ActionDescriptionGuide.SHORT_DESCRIPTION + " characters or starting with "
-                + "the project name; fix them or show them to the person before applying.";
+                + "the project name; fix them or show them to the person before applying. " + EFFORT_GUIDE;
     }
+
+    /** How a close-out moves an Effort along; shared with the guidance text. */
+    public static final String EFFORT_GUIDE = "Efforts: when the action is a step of an Effort (its effortId and "
+            + "effortStepId), the close-out moves the Effort along, and the preview's \"effort\" says how. For a "
+            + "plan step, ask the person \"Is the goal met?\" (show the Effort's doneWhen) and give "
+            + "effort.goalMet: false marks the step done and makes the next step current; true drops the steps "
+            + "left (goal met) and makes Conclude current. Either way the next action is for that step: the "
+            + "first successor, or, with no successors, one made from the step's text for today (MIGHT when "
+            + "today is full); give a short successor description when the step's text is long. "
+            + "effort.operations can edit the plan first (add_step, split_step, reword_step, move_step, "
+            + "drop_step, add_follow_up, note; as update_effort). Closing the Conclude step's action concludes "
+            + "the Effort: effort.outcome (default: the outcomeNote), effort.followUps settles every open "
+            + "follow-up ({followUpId, disposition: ACTION | EFFORT | CAPTURE | DROPPED, description?, "
+            + "scheduledDate?}; ACTION and CAPTURE become actions, EFFORT a new queued Effort), and "
+            + "effort.startNextQueued: true starts the project's next queued Effort (the preview names it in "
+            + "nextQueuedEffort; ask first). confirmRows then also carries {effortId, asOf}.";
 
     @Override
     public Map<String, Object> getInputSchema() {
@@ -116,8 +132,34 @@ public class CloseOutActionTool implements McpTool {
                 "successors", McpSchema.array("Next actions to create, each following this one.", successor),
                 "noSuccessor", McpSchema.bool("True only when the person chose no next action."),
                 "changes", McpSchema.array("Changes to other open actions on the project.", change),
-                "confirmRows", McpSchema.array("apply only: the confirmRows the preview returned.", rowRef)),
+                "confirmRows", McpSchema.array("apply only: the confirmRows the preview returned.", rowRef),
+                "effort", effortSchema()),
                 "actionNextId", "asOf", "completionDescription");
+    }
+
+    private static Map<String, Object> effortSchema() {
+        Map<String, Object> operation = McpSchema.object(McpSchema.properties(
+                "op", McpSchema.stringEnum("The plan edit.",
+                        org.dandeliondaily.efforts.service.EffortCloseOut.OPS.toArray(new String[0])),
+                "stepId", McpSchema.integer("The step (its stepId)."),
+                "text", McpSchema.string("add_step, reword_step, add_follow_up, note."),
+                "texts", McpSchema.array("split_step: the texts the step becomes.", McpSchema.string("A step.")),
+                "position", McpSchema.integer("add_step, move_step: the step number."),
+                "reason", McpSchema.string("drop_step: why.")), "op");
+        Map<String, Object> followUp = McpSchema.object(McpSchema.properties(
+                "followUpId", McpSchema.integer("An open follow-up of the Effort."),
+                "disposition", McpSchema.stringEnum("What it becomes.",
+                        org.dandeliondaily.efforts.service.EffortCloseOut.SETTLE.toArray(new String[0])),
+                "description", McpSchema.string("ACTION / CAPTURE: the action's text; EFFORT: its name. "
+                        + "Default: the follow-up's text."),
+                "scheduledDate", McpSchema.string("ACTION: yyyy-MM-dd; omit for undated.")), "followUpId",
+                "disposition");
+        return McpSchema.object(McpSchema.properties(
+                "goalMet", McpSchema.bool("Plan step: is the Effort's goal (doneWhen) met? Ask the person."),
+                "operations", McpSchema.array("Plan edits applied first.", operation),
+                "outcome", McpSchema.string("Conclude: the Effort's outcome (default: outcomeNote)."),
+                "followUps", McpSchema.array("Conclude: how each open follow-up is settled.", followUp),
+                "startNextQueued", McpSchema.bool("Conclude: start the project's next queued Effort.")));
     }
 
     @Override

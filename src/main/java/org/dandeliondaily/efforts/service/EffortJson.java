@@ -122,6 +122,13 @@ public final class EffortJson {
         map.put("howToEdit", "Read the whole plan with the MCP get_effort; change it with update_effort "
                 + "(asOf from this brief). Steps keep plain numbers; split, add, reword, move or drop them as the "
                 + "work changes, and keep Conclude last.");
+        map.put("howToClose", mine != null && EffortPlan.KIND_CONCLUDE.equals(mine.getStepKind())
+                ? "This is the Conclude step: closing it out concludes the Effort. Confirm doneWhen is met, "
+                        + "give effort.outcome, settle each open follow-up (effort.followUps) and ask whether to "
+                        + "start the project's next queued Effort (effort.startNextQueued)."
+                : "At close-out, ask the person \"Is the goal met?\" and give effort.goalMet. Not met: this step "
+                        + "is done and the next one becomes current, with its action today. Met: the steps left "
+                        + "are dropped and Conclude comes next.");
         return map;
     }
 

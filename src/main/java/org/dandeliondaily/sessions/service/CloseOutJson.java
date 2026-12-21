@@ -26,7 +26,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  *   "changes": [ {"actionNextId": 1, "asOf": "...", "op": "rewrite|reschedule|cancel|merge",
  *                 "description": "...", "scheduledDate": "...", "reason": "...",
  *                 "survivorActionNextId": 2, "survivorAsOf": "...", "combinedDescription": "..."} ],
- *   "confirmRows": [ {"actionNextId": 1, "asOf": "..."} ] }
+ *   "effort": {"goalMet": false, "operations": [ {"op": "add_step", "text": "...", "position": 3} ],
+ *              "outcome": "...", "followUps": [ {"followUpId": 4, "disposition": "ACTION|EFFORT|CAPTURE|DROPPED",
+ *                                               "description": "...", "scheduledDate": "..."} ],
+ *              "startNextQueued": false},
+ *   "confirmRows": [ {"actionNextId": 1, "asOf": "..."}, {"effortId": 7, "asOf": "..."} ] }
  * </pre>
  */
 public final class CloseOutJson {
@@ -34,7 +38,13 @@ public final class CloseOutJson {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Set<String> TOP = new HashSet<String>(Arrays.asList("actionNextId", "asOf",
             "completionDescription", "outcomeNote", "durationMinutes", "successors", "noSuccessor", "changes",
-            "confirmRows", "mode"));
+            "confirmRows", "mode", "effort"));
+    private static final Set<String> EFFORT = new HashSet<String>(Arrays.asList("goalMet", "operations", "outcome",
+            "followUps", "startNextQueued"));
+    private static final Set<String> EFFORT_OP = new HashSet<String>(Arrays.asList("op", "stepId", "text", "texts",
+            "position", "reason"));
+    private static final Set<String> FOLLOW_UP = new HashSet<String>(Arrays.asList("followUpId", "disposition",
+            "description", "scheduledDate"));
     private static final Set<String> SUCCESSOR = new HashSet<String>(Arrays.asList("description", "scheduledDate",
             "notes", "nextActionType", "estimateMinutes", "attentionMode"));
     private static final Set<String> CHANGE = new HashSet<String>(Arrays.asList("actionNextId", "asOf", "op",
@@ -124,17 +134,80 @@ public final class CloseOutJson {
                 request.changes.add(spec);
             }
         }
+        if (node.hasNonNull("effort")) {
+            request.effort = parseEffort(node.get("effort"));
+        }
         if (apply) {
             if (!node.has("confirmRows") || !node.get("confirmRows").isArray()) {
                 throw SessionException.bad("Preview first, then send the rows it listed as \"confirmRows\".");
             }
             request.confirmRows = new ArrayList<CloseOutService.RowRef>();
             for (JsonNode item : node.get("confirmRows")) {
-                request.confirmRows.add(new CloseOutService.RowRef(item.path("actionNextId").asInt(),
-                        text(item, "asOf")));
+                CloseOutService.RowRef ref = new CloseOutService.RowRef(item.path("actionNextId").asInt(),
+                        text(item, "asOf"));
+                if (item.hasNonNull("effortId")) {
+                    ref.effortId = Integer.valueOf(item.get("effortId").asInt());
+                }
+                request.confirmRows.add(ref);
             }
         }
         return request;
+    }
+
+    private static org.dandeliondaily.efforts.service.EffortCloseOut.Request parseEffort(JsonNode node) {
+        rejectUnknown(node, EFFORT, "effort");
+        org.dandeliondaily.efforts.service.EffortCloseOut.Request effort =
+                new org.dandeliondaily.efforts.service.EffortCloseOut.Request();
+        if (node.hasNonNull("goalMet")) {
+            if (!node.get("goalMet").isBoolean()) {
+                throw SessionException.bad("\"effort.goalMet\" must be true or false.");
+            }
+            effort.goalMet = Boolean.valueOf(node.get("goalMet").asBoolean());
+        }
+        effort.outcome = text(node, "outcome");
+        effort.startNextQueued = node.hasNonNull("startNextQueued") && node.get("startNextQueued").asBoolean();
+        if (node.has("operations")) {
+            if (!node.get("operations").isArray()) {
+                throw SessionException.bad("\"effort.operations\" must be an array.");
+            }
+            for (JsonNode item : node.get("operations")) {
+                rejectUnknown(item, EFFORT_OP, "effort operation");
+                org.dandeliondaily.efforts.service.EffortService.Operation op =
+                        new org.dandeliondaily.efforts.service.EffortService.Operation();
+                op.op = text(item, "op");
+                op.stepId = item.hasNonNull("stepId") ? Integer.valueOf(item.get("stepId").asInt()) : null;
+                op.text = text(item, "text");
+                if (item.has("texts")) {
+                    if (!item.get("texts").isArray()) {
+                        throw SessionException.bad("\"texts\" must be an array.");
+                    }
+                    op.texts = new ArrayList<String>();
+                    for (JsonNode text : item.get("texts")) {
+                        op.texts.add(text.asText());
+                    }
+                }
+                op.position = item.hasNonNull("position") ? Integer.valueOf(item.get("position").asInt()) : null;
+                op.reason = text(item, "reason");
+                effort.operations.add(op);
+            }
+        }
+        if (node.has("followUps")) {
+            if (!node.get("followUps").isArray()) {
+                throw SessionException.bad("\"effort.followUps\" must be an array.");
+            }
+            for (JsonNode item : node.get("followUps")) {
+                rejectUnknown(item, FOLLOW_UP, "effort follow-up");
+                org.dandeliondaily.efforts.service.EffortCloseOut.FollowUpChoice choice =
+                        new org.dandeliondaily.efforts.service.EffortCloseOut.FollowUpChoice();
+                choice.followUpId = item.hasNonNull("followUpId") ? Integer.valueOf(item.get("followUpId").asInt())
+                        : null;
+                choice.disposition = text(item, "disposition");
+                choice.description = text(item, "description");
+                choice.scheduledDate = date(item, "scheduledDate");
+                effort.followUps.add(choice);
+            }
+        }
+        return effort;
     }
 
     public static Map<String, Object> planMap(CloseOutService.Plan plan) {
@@ -154,6 +227,15 @@ public final class CloseOutJson {
             }
         }
         map.put("rows", rows);
+        if (plan.effort != null) {
+            map.put("effort", org.dandeliondaily.efforts.service.EffortCloseOut.toMap(plan.effort));
+            if (plan.isOk() && plan.effort.effort != null) {
+                Map<String, Object> ref = new LinkedHashMap<String, Object>();
+                ref.put("effortId", Integer.valueOf(plan.effort.effort.getEffortId()));
+                ref.put("asOf", plan.effort.asOf);
+                confirm.add(ref);
+            }
+        }
         map.put("confirmRows", confirm);
         map.put("message", plan.isOk() ? "Nothing has been changed yet. Show these rows to the person, "
                 + "with any warnings (fix them first if you can); "

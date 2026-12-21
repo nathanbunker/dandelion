@@ -162,4 +162,34 @@ public class EffortPlanTest {
             // refused
         }
     }
+
+    @Test
+    public void copyLeavesTheSavedStepsAlone() {
+        EffortStep first = plan.visible().get(0);
+        EffortPlan copy = EffortPlan.copyOf(7, plan.getSteps());
+        EffortStep copied = copy.find(first.getEffortStepId());
+        copy.markDone(copied, Integer.valueOf(5), new Date());
+        copy.setCurrent(copy.firstTodo());
+        assertEquals(EffortPlan.STATE_DONE, copied.getStepState());
+        assertEquals(EffortPlan.STATE_TODO, first.getStepState());
+        assertNull(plan.current());
+        assertEquals("Propose", copy.current().getStepText());
+    }
+
+    @Test
+    public void concludeIsDoneOnlyByConcluding() {
+        try {
+            plan.markDone(plan.conclude(), null, new Date());
+            fail("Conclude can't be marked done as a step");
+        } catch (IllegalArgumentException expected) {
+        }
+        plan.markConcluded(Integer.valueOf(9), new Date());
+        assertEquals(EffortPlan.STATE_DONE, plan.conclude().getStepState());
+        assertEquals(Integer.valueOf(9), plan.conclude().getActionNextId());
+        try {
+            plan.markConcluded(null, new Date());
+            fail("Concluded twice");
+        } catch (IllegalArgumentException expected) {
+        }
+    }
 }

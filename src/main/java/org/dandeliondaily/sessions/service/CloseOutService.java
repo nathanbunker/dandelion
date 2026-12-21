@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.dandeliondaily.dashboard.service.DashboardActionOrdering;
+import org.dandeliondaily.efforts.service.EffortCloseOut;
+import org.dandeliondaily.mcp.service.McpPlanningContextService;
 import org.dandeliondaily.mcp.service.McpActionContextSupport;
 import org.dandeliondaily.shared.service.ActionCompletionService;
 import org.dandeliondaily.shared.service.ActionDescriptionGuide;
@@ -19,6 +21,7 @@ import org.hibernate.Query;
 import org.hibernate.Session;
 import org.openimmunizationsoftware.pt.doa.ProjectActionDao;
 import org.openimmunizationsoftware.pt.model.ActionNext;
+import org.openimmunizationsoftware.pt.model.EffortFollowUp;
 import org.openimmunizationsoftware.pt.model.Project;
 import org.openimmunizationsoftware.pt.model.ProjectContact;
 import org.openimmunizationsoftware.pt.model.ProjectNextActionStatus;
@@ -52,6 +55,7 @@ public class CloseOutService {
     private final ActionCompletionService completionService = new ActionCompletionService();
     private final ActionNotesService notesService = new ActionNotesService();
     private final HistoryEntryWriter historyWriter = new HistoryEntryWriter();
+    private final EffortCloseOut effortCloseOut = new EffortCloseOut();
 
     /** Test hook: fail at a step to prove nothing is kept. */
     public interface FaultInjector {
@@ -101,6 +105,8 @@ public class CloseOutService {
     public static class RowRef {
         public int actionNextId;
         public String asOf;
+        /** Set (with actionNextId 0) for the Effort the close-out moves along. */
+        public Integer effortId;
 
         public RowRef() {
         }
@@ -120,6 +126,8 @@ public class CloseOutService {
         public List<SuccessorSpec> successors = new ArrayList<SuccessorSpec>();
         public boolean noSuccessor;
         public List<ChangeSpec> changes = new ArrayList<ChangeSpec>();
+        /** The Effort part: goal met, plan edits, Conclude's outcome and follow-ups (EffortCloseOut). */
+        public EffortCloseOut.Request effort;
         /** Apply only: every row the preview listed, with its asOf then. */
         public List<RowRef> confirmRows;
     }
@@ -157,6 +165,14 @@ public class CloseOutService {
         public final List<String> errors = new ArrayList<String>();
         /** Advice the person should see before confirming (long descriptions, project-name prefixes). */
         public final List<String> warnings = new ArrayList<String>();
+        /** What the close-out does to the Effort the action is a step of; null when none. */
+        public EffortCloseOut.Plan effort;
+        /** The next actions it creates: the ones given, or the Effort's next step, then follow-ups. */
+        final List<SuccessorSpec> successors = new ArrayList<SuccessorSpec>();
+        /** Per successor: the Conclude follow-up it settles, or null. */
+        final List<EffortFollowUp> successorFollowUps = new ArrayList<EffortFollowUp>();
+        /** Index in successors of the action for the Effort's next step; -1 when none. */
+        int effortStepSuccessor = -1;
         ActionNext closed;
         final List<ActionNext> changeActions = new ArrayList<ActionNext>();
         final List<ActionNext> survivors = new ArrayList<ActionNext>();
@@ -254,14 +270,17 @@ public class CloseOutService {
             plan.errors.add("Minutes must be between 0 and " + ActionCompletionService.MAX_DURATION_MINS + ".");
         }
 
-        List<SuccessorSpec> successors = request.successors == null ? new ArrayList<SuccessorSpec>()
+        List<SuccessorSpec> given = request.successors == null ? new ArrayList<SuccessorSpec>()
                 : request.successors;
-        if (successors.isEmpty() && !request.noSuccessor) {
+        if (!given.isEmpty() && request.noSuccessor) {
+            plan.errors.add("\"No next action\" was chosen but next actions were given.");
+        }
+        effortSuccessors(session, webUser, workspaceId, closed, request, given, today, plan);
+        List<SuccessorSpec> successors = plan.successors;
+        boolean effortRefused = plan.effort != null && !plan.effort.errors.isEmpty();
+        if (successors.isEmpty() && !request.noSuccessor && !effortRefused) {
             plan.errors.add("Type a next action (the grey text in the box is only a suggestion), or choose "
                     + "\"No next action\".");
-        }
-        if (!successors.isEmpty() && request.noSuccessor) {
-            plan.errors.add("\"No next action\" was chosen but next actions were given.");
         }
         if (successors.size() > MAX_SUCCESSORS) {
             plan.errors.add("At most " + MAX_SUCCESSORS + " next actions at once.");
@@ -428,7 +447,10 @@ public class CloseOutService {
         for (SuccessorSpec successor : successors) {
             successorNumber++;
             Row row = new Row();
-            row.role = "new next action";
+            int index = successorNumber - 1;
+            row.role = plan.successorFollowUps.get(index) != null ? "new action (Effort follow-up)"
+                    : index == plan.effortStepSuccessor ? "new next action (Effort " + plan.effort.getLinkLabel() + ")"
+                    : "new next action";
             row.projectName = project == null ? "" : project.getProjectName();
             row.afterDescription = successor.description == null ? "" : successor.description.trim();
             row.afterDate = successor.scheduledDate == null ? null : successor.scheduledDate.toString();
@@ -543,6 +565,7 @@ public class CloseOutService {
                     join(plan.errors), detail(plan));
         }
         checkConfirmed(plan, request.confirmRows);
+        checkEffortConfirmed(plan, request.confirmRows);
         if (request.durationMinutes > 0) {
             String timeError = completionService.validateCompletion(webUser, session, plan.closed,
                     ActionCompletionService.CompletionTime.of(
@@ -597,10 +620,22 @@ public class CloseOutService {
                 request.outcomeNote, ProjectNextActionStatus.COMPLETED,
                 request.durationMinutes > 0 ? new Date(now.getTime() - request.durationMinutes * 60000L) : now,
                 request.durationMinutes);
+        EffortCloseOut.Plan effortDone = null;
+        if (plan.effort != null) {
+            faults.at("effort");
+            try {
+                effortDone = effortCloseOut.apply(session, webUser, workspaceId, plan.closed, request.effort,
+                        outcomeFallback(request), now);
+            } catch (IllegalArgumentException refused) {
+                throw new SessionException(409, "invalid", "Nothing was changed. " + refused.getMessage(), null);
+            }
+        }
         List<Integer> successorIds = new ArrayList<Integer>();
         List<ActionNext> createdRows = new ArrayList<ActionNext>();
-        for (final SuccessorSpec successor : request.successors == null ? new ArrayList<SuccessorSpec>()
-                : request.successors) {
+        Map<EffortFollowUp, Integer> followUpActions = new java.util.IdentityHashMap<EffortFollowUp, Integer>();
+        int successorIndex = -1;
+        for (final SuccessorSpec successor : plan.successors) {
+            successorIndex++;
             faults.at("successor-" + (++step));
             final Session builderSession = session;
             final WebUser builderUser = webUser;
@@ -613,6 +648,16 @@ public class CloseOutService {
                     }, successor.notes);
             successorIds.add(Integer.valueOf(created.get(0).getActionNextId()));
             createdRows.addAll(created);
+            if (effortDone != null && successorIndex == plan.effortStepSuccessor) {
+                effortCloseOut.linkNextAction(session, effortDone, created.get(0), now);
+            }
+            EffortFollowUp followUp = plan.successorFollowUps.get(successorIndex);
+            if (followUp != null) {
+                followUpActions.put(followUp, Integer.valueOf(created.get(0).getActionNextId()));
+            }
+        }
+        if (effortDone != null) {
+            effortCloseOut.settle(session, webUser, workspaceId, effortDone, remap(effortDone, followUpActions), now);
         }
         faults.at("done");
         Map<String, Object> result = new LinkedHashMap<String, Object>();
@@ -626,7 +671,129 @@ public class CloseOutService {
         }
         result.put("changedActionNextIds", changed);
         result.put("rows", appliedRows(session, webUser, plan, createdRows, successorIds));
+        if (effortDone != null) {
+            Map<String, Object> effort = new LinkedHashMap<String, Object>();
+            effort.put("effortId", Integer.valueOf(effortDone.effort.getEffortId()));
+            effort.put("name", effortDone.effort.getEffortName());
+            effort.put("status", effortDone.effort.getEffortStatus());
+            effort.put("changes", effortDone.changes);
+            result.put("effort", effort);
+        }
         return result;
+    }
+
+    // ------------------------------------------------------------------ Efforts
+
+    /** The outcome Conclude records when the effort part gives none. */
+    static String outcomeFallback(Request request) {
+        if (request.outcomeNote != null && request.outcomeNote.trim().length() > 0) {
+            return request.outcomeNote.trim();
+        }
+        return request.completionDescription;
+    }
+
+    /**
+     * Works out the Effort's part (EffortCloseOut) and the next actions the close-out creates: the
+     * ones given, the first of them for the Effort's next step; when none is given (and "No next
+     * action" isn't chosen), one for the next step, today, MIGHT when today is already full. Then
+     * one per Conclude follow-up that becomes an action.
+     */
+    private void effortSuccessors(Session session, WebUser webUser, int workspaceId, ActionNext closed,
+            Request request, List<SuccessorSpec> given, LocalDate today, Plan plan) {
+        plan.successors.addAll(given);
+        for (int i = 0; i < given.size(); i++) {
+            plan.successorFollowUps.add(null);
+        }
+        EffortCloseOut.Plan effort = effortCloseOut.preview(session, webUser, workspaceId, closed, request.effort,
+                outcomeFallback(request), new Date());
+        plan.effort = effort;
+        if (effort == null) {
+            return;
+        }
+        plan.errors.addAll(effort.errors);
+        if (!effort.errors.isEmpty()) {
+            return;
+        }
+        if (effort.hasNextStep()) {
+            if (!given.isEmpty()) {
+                plan.effortStepSuccessor = 0;
+            } else if (!request.noSuccessor) {
+                SuccessorSpec next = new SuccessorSpec();
+                next.description = SessionActionFactory.clip(effort.nextDescription, SessionActionFactory.MAX_DESCRIPTION);
+                next.scheduledDate = today;
+                next.notes = effort.nextNotes + (request.outcomeNote == null || request.outcomeNote.trim().isEmpty()
+                        ? "" : "\n\nFrom the last step: " + request.outcomeNote.trim());
+                boolean billable = closed.isBillable();
+                next.actionType = billable && todayIsFull(session, webUser, workspaceId,
+                        next.estimateOrDefault(billable)) ? ProjectNextActionType.MIGHT : null;
+                plan.successors.add(next);
+                plan.successorFollowUps.add(null);
+                plan.effortStepSuccessor = 0;
+            }
+        }
+        for (EffortCloseOut.FollowUpAction made : effort.followUpActions) {
+            SuccessorSpec spec = new SuccessorSpec();
+            spec.description = made.description;
+            spec.scheduledDate = made.scheduledDate;
+            spec.actionType = made.actionType;
+            spec.notes = "Follow-up from the Effort \"" + effort.effort.getEffortName() + "\": "
+                    + made.followUp.getFollowUpText();
+            spec.attentionMode = org.openimmunizationsoftware.pt.model.ActionAttentionMode.FOCUS;
+            plan.successors.add(spec);
+            plan.successorFollowUps.add(made.followUp);
+        }
+    }
+
+    /** True when today's planned work already leaves less open time than this estimate. */
+    private boolean todayIsFull(Session session, WebUser webUser, int workspaceId, int estimateMinutes) {
+        try {
+            LocalDate today = webUser.getLocalDateToday();
+            Map<String, Object> context = new McpPlanningContextService().getPlanningContext(session, workspaceId,
+                    today, today, new ArrayList<String>(), new ArrayList<Integer>(), webUser);
+            Object loads = context.get("dayLoad");
+            if (!(loads instanceof List) || ((List<?>) loads).isEmpty()) {
+                return false;
+            }
+            Object open = ((Map<?, ?>) ((List<?>) loads).get(0)).get("openMinutes");
+            return open instanceof Integer && ((Integer) open).intValue() < Math.max(estimateMinutes, 1);
+        } catch (RuntimeException unknown) {
+            return false;
+        }
+    }
+
+    /**
+     * The preview worked on a copy of the follow-ups; apply settles the saved ones, matched by id.
+     */
+    private static Map<EffortFollowUp, Integer> remap(EffortCloseOut.Plan done, Map<EffortFollowUp, Integer> byPreview) {
+        Map<EffortFollowUp, Integer> result = new java.util.IdentityHashMap<EffortFollowUp, Integer>();
+        for (Map.Entry<EffortFollowUp, Integer> entry : byPreview.entrySet()) {
+            for (EffortCloseOut.FollowUpAction made : done.followUpActions) {
+                if (made.followUp.getEffortFollowUpId() == entry.getKey().getEffortFollowUpId()) {
+                    result.put(made.followUp, entry.getValue());
+                }
+            }
+        }
+        return result;
+    }
+
+    /** The Effort the close-out moves along must not have changed since the preview. */
+    static void checkEffortConfirmed(Plan plan, List<RowRef> confirmRows) {
+        if (plan.effort == null || plan.effort.effort == null) {
+            return;
+        }
+        int effortId = plan.effort.effort.getEffortId();
+        for (RowRef ref : confirmRows) {
+            if (ref.effortId != null && ref.effortId.intValue() == effortId) {
+                if (ref.asOf == null || !ref.asOf.equals(plan.effort.asOf)) {
+                    throw new SessionException(409, "stale", "Nothing was changed. The Effort \""
+                            + plan.effort.effort.getEffortName() + "\" changed since the preview. Preview again.", null);
+                }
+                return;
+            }
+        }
+        throw new SessionException(409, "stale", "Nothing was changed. The Effort \""
+                + plan.effort.effort.getEffortName() + "\" would also change now but wasn't in the preview. "
+                + "Preview again.", null);
     }
 
     /**
@@ -681,7 +848,9 @@ public class CloseOutService {
         }
         Map<Integer, String> confirmed = new LinkedHashMap<Integer, String>();
         for (RowRef ref : confirmRows) {
-            confirmed.put(Integer.valueOf(ref.actionNextId), ref.asOf);
+            if (ref.effortId == null) {
+                confirmed.put(Integer.valueOf(ref.actionNextId), ref.asOf);
+            }
         }
         List<String> problems = new ArrayList<String>();
         Set<Integer> planned = new HashSet<Integer>();

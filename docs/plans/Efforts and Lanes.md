@@ -1,6 +1,6 @@
 ## Plan: Efforts and Lanes
 
-Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 not started.** This plan comes from Dandelion action
+Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 built in 5.38.0 (2026-12-21, local and staged, not deployed; needs v5.25), awaiting review.** This plan comes from Dandelion action
 [799740](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799740) (2026-12-21). The
 design was worked out with Nathan in that session. Treat the decisions below as settled. The background
 (how multi-step work runs today and the options that were weighed) is at the end. Mockup with real data (a
@@ -162,6 +162,43 @@ Choices made while building, open to review:
   - Write a log line for each.
 - Update the `close-out` and `park` skills and the MCP guidance text so agents use this path.
 - **Verify:** run a 3-step Effort through to Conclude locally, both from the web and through the MCP.
+
+**Phase 2 as built (5.38.0).** `org.dandeliondaily.efforts.service.EffortCloseOut` holds the rules;
+`CloseOutService` calls it, so the web close-out, MCP `close_out_action` and `/close-out` behave the
+same. The close-out JSON has a new `effort` part: `goalMet`, `operations`, `outcome`, `followUps`,
+`startNextQueued`. Migration `src/db/v5.25.sql` only adds an index (see below). Choices made while
+building, open to review:
+- Closing a plan step without `effort.goalMet` is refused with a message telling the agent to ask
+  "Is the goal met?". The web form asks it as a required yes/no.
+- The next step's action: when the close-out gives successors, the first one becomes the step's action;
+  when it gives none, Dandelion makes one from the step's text for today, MIGHT when today's open
+  time is less than its estimate (WILL otherwise). Its brief names the Effort and the step and carries
+  the outcome note. `noSuccessor` leaves the step current with no action.
+- Goal not met with no steps left before Conclude is refused: add a step or say the goal is met.
+- Goal met drops the steps left with the reason "goal met"; Conclude becomes current and the next
+  action is "Conclude <Effort name>".
+- A close-out can carry plan edits, limited to add, split, reword, move and drop step, add follow-up
+  and note. Status, budget and the rest stay in `update_effort`.
+- Conclude refuses `goalMet: false`, needs every open follow-up settled, and takes the outcome note as
+  the outcome when `effort.outcome` is blank. ACTION follow-ups become WILL actions (undated unless
+  given a date), CAPTURE ones undated WOULD_LIKE_TO actions; both follow the Conclude action. EFFORT
+  makes a new queued Effort named by the follow-up. Dandelion has no separate project capture, so
+  CAPTURE is an action.
+- `startNextQueued` starts the project's first queued Effort: ACTIVE, its first step current, and
+  that step's action made for today like any next step. The preview names the queued Effort in
+  `nextQueuedEffort` so the agent can ask.
+- The preview's `confirmRows` includes `{effortId, asOf}`; apply refuses when the Effort changed since
+  the preview or the ref is missing.
+- The session brief's `effort` has a `howToClose` line; `/close-out` and `/park` (in
+  `~/.claude/commands`) were updated by hand, since their installer isn't in this repo.
+- Found while testing: `bill_entry` had no index on `action_next_id`, so each Effort's minutes-used sum
+  scanned the whole table (about 1 second per Effort locally) and `get_planning_context` for one day
+  took 42 seconds locally (4 with the index). `v5.25.sql` adds `idx_bill_entry_action`.
+- Verified locally: through the MCP, a 3-step Effort went step 1 (not met, auto next action, MIGHT)
+  -> step 2 (met, agent's own successor, step 3 dropped) -> Conclude (follow-up as an action, next
+  queued Effort started); unsettled follow-ups, a missing goalMet and a missing Effort confirm ref are
+  refused. Through the web form, the queued Effort went step 1 (not met) -> step 2 (met) -> Conclude.
+  An ordinary close-out is unchanged.
 
 #### Phase 3: the Effort on FocusServlet (context row and drawer)
 

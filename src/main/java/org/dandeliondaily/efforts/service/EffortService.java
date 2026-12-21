@@ -725,7 +725,7 @@ public class EffortService {
         written.add(text);
     }
 
-    private static void writeLog(EffortDao dao, Effort effort, String kind, String text, Integer stepId, Date now) {
+    static void writeLog(EffortDao dao, Effort effort, String kind, String text, Integer stepId, Date now) {
         EffortLog line = new EffortLog();
         line.setEffortId(effort.getEffortId());
         line.setEntryDate(now);

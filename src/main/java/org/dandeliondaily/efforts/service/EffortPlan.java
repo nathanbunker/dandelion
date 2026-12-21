@@ -65,6 +65,28 @@ public class EffortPlan {
         this.steps = new ArrayList<EffortStep>(steps);
     }
 
+    /**
+     * A detached copy of the steps (same ids, new objects), for a preview that must not change the
+     * loaded rows: edits to the copy are never saved.
+     */
+    public static EffortPlan copyOf(int effortId, List<EffortStep> steps) {
+        List<EffortStep> copies = new ArrayList<EffortStep>();
+        for (EffortStep step : steps) {
+            EffortStep copy = new EffortStep();
+            copy.setEffortStepId(step.getEffortStepId());
+            copy.setEffortId(step.getEffortId());
+            copy.setPosition(step.getPosition());
+            copy.setStepText(step.getStepText());
+            copy.setStepState(step.getStepState());
+            copy.setStepKind(step.getStepKind());
+            copy.setActionNextId(step.getActionNextId());
+            copy.setDoneDate(step.getDoneDate());
+            copy.setDropReason(step.getDropReason());
+            copies.add(copy);
+        }
+        return new EffortPlan(effortId, copies);
+    }
+
     /** A new plan holding only the Conclude step. */
     public static EffortPlan empty(int effortId) {
         EffortPlan plan = new EffortPlan(effortId, new ArrayList<EffortStep>());
@@ -308,6 +330,32 @@ public class EffortPlan {
             step.setActionNextId(actionNextId);
         }
         log.add(new LogLine("STEP_DONE", "Done step " + number(step) + ": " + step.getStepText(), step));
+    }
+
+    /** Marks the Conclude step done: the Effort is concluding. */
+    public void markConcluded(Integer actionNextId, Date when) {
+        EffortStep step = conclude();
+        if (step == null) {
+            throw new IllegalArgumentException("This Effort has no Conclude step.");
+        }
+        if (STATE_DONE.equals(step.getStepState())) {
+            throw new IllegalArgumentException("This Effort is already concluded.");
+        }
+        step.setStepState(STATE_DONE);
+        step.setDoneDate(when);
+        if (actionNextId != null) {
+            step.setActionNextId(actionNextId);
+        }
+    }
+
+    /** The first to-do step in order (Conclude included), or null. */
+    public EffortStep firstTodo() {
+        for (EffortStep step : steps) {
+            if (STATE_TODO.equals(step.getStepState())) {
+                return step;
+            }
+        }
+        return null;
     }
 
     // ---- helpers ----
