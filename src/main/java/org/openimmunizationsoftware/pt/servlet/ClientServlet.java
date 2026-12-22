@@ -460,6 +460,22 @@ public class ClientServlet extends HttpServlet {
     return resolveBillCode(dataSession, project.getWorkspaceId(), project.getBillCode());
   }
 
+  /**
+   * The Claude account choice (project, bill code, Agent settings), one select for all three.
+   * {@code notSet} is the text of the empty choice.
+   */
+  protected static String agentAccountSelect(Session dataSession, String name, String selectedKey, String notSet) {
+    StringBuilder select = new StringBuilder("<select name=\"" + escapeHtmlAttribute(name) + "\"><option value=\"\">"
+        + escapeHtmlAttribute(notSet) + "</option>");
+    for (org.openimmunizationsoftware.pt.model.AgentAccount account
+        : new org.dandeliondaily.sessions.service.AgentAccountService().listActive(dataSession)) {
+      select.append("<option value=\"").append(escapeHtmlAttribute(account.getAccountKey())).append("\"")
+          .append(account.getAccountKey().equals(selectedKey) ? " selected" : "").append(">")
+          .append(escapeHtmlAttribute(account.getDisplayName())).append("</option>");
+    }
+    return select.append("</select>").toString();
+  }
+
   /** Billable minutes for the week, rounded the way the menu's weekly total and Track show them. */
   protected static int loadWeeklyBillableMinutesRounded(Session dataSession, TimeTracker timeTrackerForWeek) {
     return calculateWeeklyRoundedMinutesLikeTrackServlet(dataSession, timeTrackerForWeek);

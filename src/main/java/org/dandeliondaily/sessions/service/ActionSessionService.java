@@ -82,8 +82,8 @@ public class ActionSessionService {
      * Sets the link when {@link #mayReplace} allows it. Returns the stored link, or null when the
      * write was refused because a newer session owns the action.
      */
-    public ActionSession save(Session session, int actionNextId, String agentKey, String sessionId, String root,
-            String path, Integer launchId, Integer runId, String source, Date now) {
+    public ActionSession save(Session session, int actionNextId, String agentKey, String accountKey,
+            String sessionId, String root, String path, Integer launchId, Integer runId, String source, Date now) {
         ActionSession current = findForUpdate(session, actionNextId);
         if (!mayReplace(current, launchId, runId)) {
             return null;
@@ -93,6 +93,7 @@ public class ActionSessionService {
         ActionSession link = isNew ? new ActionSession() : current;
         link.setActionNextId(actionNextId);
         link.setAgentKey(agentKey);
+        link.setAgentAccountKey(accountKey);
         link.setSessionId(sessionId);
         link.setRootKey(root);
         link.setRelativePath(path == null ? "" : path);
@@ -203,6 +204,7 @@ public class ActionSessionService {
         long age = ageDays(link.getSavedDate(), webUser);
         Map<String, Object> map = new LinkedHashMap<String, Object>();
         map.put("agentKey", link.getAgentKey());
+        map.put("accountKey", link.getAgentAccountKey());
         map.put("sessionId", link.getSessionId());
         map.put("folder", FolderRoots.format(link.getRootKey(), link.getRelativePath()));
         map.put("savedAt", org.dandeliondaily.mcp.service.McpActionContextSupport.toIso(link.getSavedDate()));

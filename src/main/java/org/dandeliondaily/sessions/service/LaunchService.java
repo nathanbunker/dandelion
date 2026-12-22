@@ -62,6 +62,7 @@ public class LaunchService {
 
     private final AgentCatalogService agentCatalog = new AgentCatalogService();
     private final ActionSessionService sessionService = new ActionSessionService();
+    private final AgentAccountService accountService = new AgentAccountService();
 
     /** What {@link #issue} returns to the page. */
     public static class Issued {
@@ -277,6 +278,11 @@ public class LaunchService {
                 folder.put("label", resolved.folder.getLabel());
             }
         }
+        org.openimmunizationsoftware.pt.model.Project project = SessionAccess.project(session, action);
+        // Resume goes back to the account the session ran in; a new session gets the action's own
+        // project's account, even when a linked project's folder opens.
+        launch.setAgentAccountKey(resolved.resumeLink != null ? resolved.resumeLink.getAgentAccountKey()
+                : accountService.accountFor(session, project, resolved.agentKey));
         session.update(launch);
 
         Map<String, Object> response = new LinkedHashMap<String, Object>();
@@ -293,7 +299,6 @@ public class LaunchService {
         Map<String, Object> actionMap = new LinkedHashMap<String, Object>();
         actionMap.put("actionNextId", Integer.valueOf(action.getActionNextId()));
         actionMap.put("projectId", Integer.valueOf(action.getProjectId()));
-        org.openimmunizationsoftware.pt.model.Project project = SessionAccess.project(session, action);
         // For the terminal tab title (#id · project), so the window matches the Agent bar.
         actionMap.put("projectName", project == null ? null : project.getProjectName());
         response.put("action", actionMap);
@@ -301,6 +306,7 @@ public class LaunchService {
             Map<String, Object> agent = new LinkedHashMap<String, Object>();
             agent.put("agentKey", resolved.agentKey);
             agent.put("model", resolved.model);
+            agent.put("account", accountService.toMap(session, launch.getAgentAccountKey()));
             response.put("agent", agent);
         }
         response.put("folder", folder);
@@ -338,7 +344,7 @@ public class LaunchService {
         }
         session.update(launch);
         ActionSession saved = sessionService.save(session, launch.getActionNextId(), launch.getAgentKey(),
-                sessionId.toLowerCase(), launch.getFolderRootKey(), launch.getFolderRelativePath(),
+                launch.getAgentAccountKey(), sessionId.toLowerCase(), launch.getFolderRootKey(), launch.getFolderRelativePath(),
                 Integer.valueOf(launch.getLaunchId()), null, ActionSessionService.SOURCE_LAUNCH, now);
         if (saved != null) {
             sessionService.setActivity(session, launch.getActionNextId(), launchId,

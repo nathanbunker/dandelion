@@ -98,6 +98,11 @@ public class BillCodeEditServlet extends ClientServlet {
           billCode.setBillRate(Integer.parseInt(request.getParameter("billRate")));
           billCode.setBillRound(Integer.parseInt(request.getParameter("billRound")));
           billCode.setWorkspaceId(activeWorkspaceId);
+          if (request.getParameter("agentAccountKey") != null) {
+            billCode.setAgentAccountKey(
+                new org.dandeliondaily.sessions.service.AgentAccountService().validate(dataSession,
+                    request.getParameter("agentAccountKey")));
+          }
           String fundingSourceId = request.getParameter("fundingSourceId");
           if (fundingSourceId == null || fundingSourceId.trim().equals("")) {
             billCode.setFundingSourceId(null);
@@ -214,6 +219,11 @@ public class BillCodeEditServlet extends ClientServlet {
             + "</option>");
       }
       out.println("      </select></td>");
+      out.println("  </tr>");
+      out.println("  <tr class=\"boxed\">");
+      out.println("    <th class=\"boxed\">Claude Account</th>");
+      out.println("    <td class=\"boxed\">" + agentAccountSelect(dataSession, "agentAccountKey",
+          billCode.getAgentAccountKey(), "Personal (not set)") + "</td>");
       out.println("  </tr>");
       out.println("  <tr class=\"boxed\">");
       out.println("    <th class=\"boxed\">Display Color</th>");

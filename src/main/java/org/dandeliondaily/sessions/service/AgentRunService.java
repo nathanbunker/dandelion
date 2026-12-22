@@ -66,6 +66,7 @@ public class AgentRunService {
     private final EligibleAgentWorkService eligibleService = new EligibleAgentWorkService();
     private final ProjectFolderService folderService = new ProjectFolderService();
     private final ActionSessionService sessionService = new ActionSessionService();
+    private final AgentAccountService accountService = new AgentAccountService();
     private final ActionNotesService notesService = new ActionNotesService();
     private final ActionCompletionService completionService = new ActionCompletionService();
     private final SessionActionFactory actionFactory = new SessionActionFactory();
@@ -267,6 +268,7 @@ public class AgentRunService {
         }
         run.setRootKey(folder.getRootKey());
         run.setRelativePath(folder.getRelativePath());
+        run.setAgentAccountKey(accountService.accountFor(session, project, action.getPerformedByAgent()));
         run.setTargetActionNextId(target.action == null ? null : Integer.valueOf(target.action.getActionNextId()));
         session.update(run);
 
@@ -278,6 +280,7 @@ public class AgentRunService {
         body.put("sessionId", run.getSessionId());
         body.put("planningDate", webUser.toLocalDate(run.getPlanningDate()).toString());
         body.put("agentKey", action.getPerformedByAgent());
+        body.put("account", accountService.toMap(session, run.getAgentAccountKey()));
         body.put("workloadKey", config == null ? null : config.getWorkloadKey());
         Map<String, Object> folderMap = new LinkedHashMap<String, Object>();
         folderMap.put("root", folder.getRootKey());
@@ -532,8 +535,8 @@ public class AgentRunService {
         completionService.applyCompletion(session, webUser, source, completion.completionDescription,
                 completion.outcomeNote, ProjectNextActionStatus.COMPLETED, now, 0);
         faults.at("after-completion");
-        sessionService.save(session, source.getActionNextId(), source.getPerformedByAgent(), run.getSessionId(),
-                run.getRootKey(), run.getRelativePath(), null, Integer.valueOf(run.getRunId()),
+        sessionService.save(session, source.getActionNextId(), source.getPerformedByAgent(),
+                run.getAgentAccountKey(), run.getSessionId(), run.getRootKey(), run.getRelativePath(), null, Integer.valueOf(run.getRunId()),
                 ActionSessionService.SOURCE_RUNNER, now);
 
         ActionNext review;
@@ -561,7 +564,7 @@ public class AgentRunService {
         faults.at("before-handoff-session");
         ActionSession saved = target.alreadyHandedOff ? sessionService.find(session, review.getActionNextId())
                 : sessionService.save(session, review.getActionNextId(), source.getPerformedByAgent(),
-                        run.getSessionId(), run.getRootKey(), run.getRelativePath(), null,
+                        run.getAgentAccountKey(), run.getSessionId(), run.getRootKey(), run.getRelativePath(), null,
                         Integer.valueOf(run.getRunId()), ActionSessionService.SOURCE_HANDOFF, now);
         if (saved == null) {
             throw SessionException.conflict("target_occupied", "The handoff target got its own session meanwhile.");

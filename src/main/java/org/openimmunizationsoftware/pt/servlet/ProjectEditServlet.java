@@ -156,6 +156,14 @@ public class ProjectEditServlet extends ClientServlet {
             }
           }
         }
+        if (message == null && request.getParameter("agentAccountKey") != null) {
+          try {
+            project.setAgentAccountKey(new org.dandeliondaily.sessions.service.AgentAccountService()
+                .validate(dataSession, request.getParameter("agentAccountKey")));
+          } catch (IllegalArgumentException unknownAccount) {
+            message = unknownAccount.getMessage();
+          }
+        }
         // Folders: "root:relative/path" for the primary, one "Label | root:path" per line for the
         // related ones (in order). Validated before anything is saved.
         String primaryFolderInput = request.getParameter("primaryFolder");
@@ -366,6 +374,15 @@ public class ProjectEditServlet extends ClientServlet {
         out.println("    <td class=\"boxed\"><textarea name=\"relatedFolders\" rows=\"3\" cols=\"50\""
             + " placeholder=\"Reports | dropbox:Work/Reports\">" + escapeHtmlAttr(relatedText.toString())
             + "</textarea><br/><small>One per line, in menu order: an optional label, a bar, then the folder.</small></td>");
+        out.println("  </tr>");
+        org.dandeliondaily.sessions.service.AgentAccountService accounts =
+            new org.dandeliondaily.sessions.service.AgentAccountService();
+        out.println("  <tr class=\"boxed\">");
+        out.println("    <th class=\"boxed\">Claude account</th>");
+        out.println("    <td class=\"boxed\">" + agentAccountSelect(dataSession, "agentAccountKey",
+            project.getAgentAccountKey(), "From bill code (" + accounts.displayName(dataSession,
+                accounts.billCodeAccount(dataSession, project)) + ")")
+            + "<br/><small>The account Start opens Claude in. Saved sessions resume in the account they ran in.</small></td>");
         out.println("  </tr>");
       }
       {

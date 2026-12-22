@@ -64,5 +64,8 @@
     <property name="endedDate" type="timestamp">
       <column name="ended_date" />
     </property>
+    <property name="agentAccountKey" type="string">
+      <column name="agent_account_key" length="30" />
+    </property>
   </class>
 </hibernate-mapping>

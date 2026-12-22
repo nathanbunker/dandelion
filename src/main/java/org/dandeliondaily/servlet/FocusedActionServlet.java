@@ -544,8 +544,16 @@ public class FocusedActionServlet extends ClientServlet {
         if (action.getPerformedByAgent() != null && data.performedByName == null) {
             data.performedByName = action.getPerformedByAgent();
         }
-        data.session = actionSessionService.toMap(actionSessionService.find(dataSession, action.getActionNextId()),
-                appReq.getWebUser());
+        org.openimmunizationsoftware.pt.model.ActionSession link =
+                actionSessionService.find(dataSession, action.getActionNextId());
+        data.session = actionSessionService.toMap(link, appReq.getWebUser());
+        org.dandeliondaily.sessions.service.AgentAccountService accounts =
+                new org.dandeliondaily.sessions.service.AgentAccountService();
+        data.accountName = accounts.displayName(dataSession, accounts.accountFor(dataSession,
+                org.dandeliondaily.sessions.service.SessionAccess.project(dataSession, action),
+                AgentCatalogService.CLAUDE_CODE));
+        data.sessionAccountName = link == null ? null
+                : accounts.displayName(dataSession, link.getAgentAccountKey());
         data.lastRun = agentRunService.describeLastRun(dataSession, appReq.getWebUser(), action.getActionNextId());
         return data;
     }

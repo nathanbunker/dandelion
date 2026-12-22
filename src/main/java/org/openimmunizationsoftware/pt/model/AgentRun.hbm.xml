@@ -61,5 +61,8 @@
     <property name="retryRequestedDate" type="timestamp">
       <column name="retry_requested_date" />
     </property>
+    <property name="agentAccountKey" type="string">
+      <column name="agent_account_key" length="30" />
+    </property>
   </class>
 </hibernate-mapping>

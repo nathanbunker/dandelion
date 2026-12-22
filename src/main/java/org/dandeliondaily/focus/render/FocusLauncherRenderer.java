@@ -27,6 +27,9 @@ public class FocusLauncherRenderer {
         public final List<String[]> agents = new ArrayList<String[]>();
         /** The action's session link (ActionSessionService.toMap), or null. */
         public Map<String, Object> session;
+        /** Names of the Claude account Start would use and the one the saved session ran in, or null. */
+        public String accountName;
+        public String sessionAccountName;
         public String performedByName;
         /** AgentRunService.describeLastRun, or null. */
         public Map<String, Object> lastRun;
@@ -64,7 +67,8 @@ public class FocusLauncherRenderer {
         out.println("              <span class=\"fa-launch-menu\">");
         out.println("                " + button("Start " + defaultName,
                 "faLaunch('start', '" + jsKey(data.defaultAgentKey) + "')", data.hasPrimaryFolder,
-                data.hasPrimaryFolder ? "New " + defaultName + " session that reads this action, its notes and earlier steps"
+                data.hasPrimaryFolder ? "New " + defaultName + " session" + inAccount(data, data.defaultAgentKey)
+                        + " that reads this action, its notes and earlier steps"
                         : noFolder, false)
                 + "<button type=\"button\" class=\"fa-small-btn fa-launch-caret\" title=\"Other agents and blank sessions\""
                 + " onclick=\"faLaunchMenu(this)\"" + (data.hasPrimaryFolder ? "" : " disabled") + ">&#9662;</button>");
@@ -92,7 +96,8 @@ public class FocusLauncherRenderer {
             Object age = data.session.get("ageDays");
             String state = String.valueOf(data.session.get("state"));
             String label = "Resume " + name(data, agentKey) + " &middot; " + age + "d";
-            String title = "Reopen the " + name(data, agentKey) + " session in the folder it ran in"
+            String title = "Reopen the " + name(data, agentKey) + " session in the folder"
+                    + (data.sessionAccountName == null ? "" : " and account (" + data.sessionAccountName + ")") + " it ran in"
                     + ("BAILED".equals(state) ? " (bailed)" : "PARKED".equals(state) ? " (parked)" : "");
             out.println("              <button type=\"button\" class=\"" + (review ? "fa-primary-btn fa-resume-main" : "fa-small-btn")
                     + "\" title=\"" + esc(title) + "\" onclick=\"faLaunch('resume')\">" + label + "</button>");
@@ -212,6 +217,12 @@ public class FocusLauncherRenderer {
             }
         }
         return agentKey == null ? "" : agentKey;
+    }
+
+    /** " in the AIRA account" for Claude; Codex has only one account. */
+    private static String inAccount(LauncherData data, String agentKey) {
+        return data.accountName == null || !"claude-code".equals(agentKey) ? ""
+                : " in the " + data.accountName + " account";
     }
 
     /** Agent keys are [a-z0-9-]; anything else is dropped before it reaches script. */

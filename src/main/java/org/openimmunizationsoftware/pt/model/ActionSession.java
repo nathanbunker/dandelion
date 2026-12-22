@@ -129,4 +129,15 @@ public class ActionSession implements Serializable {
         this.version = version;
     }
 
+    private String agentAccountKey;
+
+    /** The Claude account (agent_account); null when not set. */
+    public String getAgentAccountKey() {
+        return agentAccountKey;
+    }
+
+    public void setAgentAccountKey(String agentAccountKey) {
+        this.agentAccountKey = agentAccountKey;
+    }
+
 }

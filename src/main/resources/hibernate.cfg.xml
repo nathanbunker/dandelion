@@ -74,6 +74,7 @@
     <mapping resource="org/openimmunizationsoftware/pt/model/ActionNextBlocker.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/ApiIdempotency.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/Agent.hbm.xml"/>
+    <mapping resource="org/openimmunizationsoftware/pt/model/AgentAccount.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/ProjectFolder.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/ActionAgentConfig.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/AgentPrepTarget.hbm.xml"/>

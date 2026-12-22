@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+"https://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping package="org.openimmunizationsoftware.pt.model">
+  <class name="AgentAccount" table="agent_account">
+    <id name="accountKey" type="string">
+      <column name="account_key" length="30" />
+      <generator class="assigned" />
+    </id>
+    <property name="displayName" type="string">
+      <column name="display_name" length="60" not-null="true" />
+    </property>
+    <property name="activeFlag" type="string">
+      <column name="active" length="1" not-null="true" />
+    </property>
+    <property name="sortOrder" type="int">
+      <column name="sort_order" not-null="true" />
+    </property>
+  </class>
+</hibernate-mapping>

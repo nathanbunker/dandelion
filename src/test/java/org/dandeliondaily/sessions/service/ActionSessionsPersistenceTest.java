@@ -112,7 +112,9 @@ public class ActionSessionsPersistenceTest {
                 "delete from bill_entry", "delete from action_taken", "delete from action_change_log",
                 "delete from action_next_blocker", "delete from action_next", "delete from action_set",
                 "delete from project_patch_link", "delete from project", "delete from workspace_member", "delete from workspace",
-                "delete from web_user", "delete from project_contact", "delete from tracker_keys where key_id = 'as-fixture'");
+                "delete from web_user", "delete from project_contact", "delete from bill_code",
+                "delete from agent_account", "insert into agent_account (account_key, display_name, sort_order) values"
+                        + " ('personal', 'Personal', 1), ('aira', 'AIRA', 2)", "delete from tracker_keys where key_id = 'as-fixture'");
         exec("insert into project_contact (contact_id, name_last, name_first) values (" + CONTACT_ID + ", 'Fixture', 'AS'),"
                 + " (" + OTHER_CONTACT_ID + ", 'Other', 'AS')");
         exec("insert into web_user (web_user_id, username, contact_id, created_date) values (" + USER_ID
@@ -494,7 +496,7 @@ public class ActionSessionsPersistenceTest {
         final String sessionId = (String) claimed.body.get("sessionId");
         request(new Work<Object>() {
             public Object run(Session session, WebUser webUser) {
-                return new ActionSessionService().save(session, review, "claude-code", sessionId, "dev", "x",
+                return new ActionSessionService().save(session, review, "claude-code", "personal", sessionId, "dev", "x",
                         Integer.valueOf(42), null, ActionSessionService.SOURCE_LAUNCH, new Date());
             }
         });
@@ -929,6 +931,52 @@ public class ActionSessionsPersistenceTest {
         assertEquals(1, shown.intValue());
     }
 
+    /** The account a launch and its session got, "launch/session". */
+    private String accounts(int launchId) throws Exception {
+        return string("select concat(coalesce(l.agent_account_key, '-'), '/', coalesce(s.agent_account_key, '-')) "
+                + "from action_launch l join action_session s on s.action_next_id = l.action_next_id "
+                + "where l.launch_id = " + launchId);
+    }
+
+    @Test
+    public void accountIsTheProjectsThenTheBillCodesThenPersonalAndNeverRefuses() throws Exception {
+        exec("insert into bill_code (workspace_id, bill_code, bill_label, billable, visible) values ("
+                + WORKSPACE_ID + ", 'WORK', 'Work', 'Y', 'Y')");
+        int id = action(PROJECT_ID, "account order", today(), null, null);
+        assertEquals("no bill code", "personal/personal", accounts(launch(id, "start")));
+        exec("update project set bill_code = 'WORK' where project_id = " + PROJECT_ID);
+        assertEquals("billable, none set", "personal/personal", accounts(launch(id, "start")));
+        exec("update bill_code set agent_account_key = 'aira' where bill_code = 'WORK'");
+        assertEquals("bill code", "aira/aira", accounts(launch(id, "start")));
+        exec("update project set agent_account_key = 'personal' where project_id = " + PROJECT_ID);
+        assertEquals("the project's own choice", "personal/personal", accounts(launch(id, "start")));
+        exec("update project set agent_account_key = null where project_id = " + PROJECT_ID);
+        exec("update agent_account set active = 'N' where account_key = 'aira'");
+        assertEquals("a retired account", "personal/personal", accounts(launch(id, "start")));
+    }
+
+    @Test
+    public void resumeKeepsTheSessionsAccountAfterTheProjectChanges() throws Exception {
+        exec("update project set agent_account_key = 'aira' where project_id = " + PROJECT_ID);
+        int id = action(PROJECT_ID, "resume account", today(), null, null);
+        assertEquals("aira/aira", accounts(launch(id, "start")));
+        exec("update project set agent_account_key = null where project_id = " + PROJECT_ID);
+        assertEquals("aira/aira", accounts(launch(id, "resume")));
+        assertEquals("personal/personal", accounts(launch(id, "start")));
+    }
+
+    @Test
+    public void unattendedRunsUseTheProjectsAccountAndHandItOver() throws Exception {
+        exec("update project set agent_account_key = 'aira' where project_id = " + PROJECT_ID);
+        int prep = action(PROJECT_ID, "Prepare daily triage", today(), "claude-code", null);
+        AgentRunService.Outcome claimed = claim(prep, new Date());
+        assertEquals("aira", ((Map<?, ?>) claimed.body.get("account")).get("accountKey"));
+        assertEquals("AIRA", ((Map<?, ?>) claimed.body.get("account")).get("name"));
+        AgentRunService.Outcome done = complete(token(claimed), new Date());
+        assertEquals("aira", string("select agent_account_key from action_session where action_next_id = "
+                + done.body.get("reviewActionNextId")));
+    }
+
     @Test
     public void foreignUserCannotRedeemOrUseALaunch() throws Exception {
         final int actionId = action(PROJECT_ID, "write the plan", today(), null, null);
@@ -991,6 +1039,7 @@ public class ActionSessionsPersistenceTest {
 
         exec("insert into workspace_member (workspace_id, web_user_id, member_role, membership_status, created_date) values ("
                 + topicWorkspaceId + ", " + USER_ID + ", 'MEMBER', 'ACTIVE', now())");
+        exec("update project set agent_account_key = 'aira' where project_id = " + topicProjectId);
         assertEquals("as-fixtures/work-hygiene/nigeria", redeemedPath(privateCopy));
         assertEquals(privateCopy, count("select action_next_id from action_launch order by launch_id desc limit 1"));
 

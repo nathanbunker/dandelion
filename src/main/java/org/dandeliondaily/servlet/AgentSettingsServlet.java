@@ -14,12 +14,14 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import org.dandeliondaily.personal.service.DeviceService;
+import org.dandeliondaily.sessions.service.AgentAccountService;
 import org.dandeliondaily.sessions.service.AgentCatalogService;
 import org.hibernate.Query;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.openimmunizationsoftware.pt.AppReq;
 import org.openimmunizationsoftware.pt.model.Agent;
+import org.openimmunizationsoftware.pt.model.BillCode;
 import org.openimmunizationsoftware.pt.model.WebApiClient;
 import org.openimmunizationsoftware.pt.model.WebUser;
 import org.openimmunizationsoftware.pt.servlet.ClientServlet;
@@ -41,6 +43,7 @@ public class AgentSettingsServlet extends ClientServlet {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final AgentCatalogService catalog = new AgentCatalogService();
+    private final AgentAccountService accounts = new AgentAccountService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -101,6 +104,34 @@ public class AgentSettingsServlet extends ClientServlet {
                             org.dandeliondaily.sessions.service.RunScopedReadsService.KEY_GMAIL_TASK_PROJECTS, webUser,
                             ids.toString(), session);
                     message = "Gmail workload projects saved.";
+                }
+            } else if (post && "saveAccounts".equals(action)) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    for (BillCode billCode : listBillCodes(session, appReq.getActiveWorkspaceId())) {
+                        String value = request.getParameter("account_" + billCode.getBillCode());
+                        if (value != null) {
+                            billCode.setAgentAccountKey(accounts.validate(session, value));
+                            session.update(billCode);
+                        }
+                    }
+                    tx.commit();
+                    message = "Claude accounts saved.";
+                } catch (IllegalArgumentException invalid) {
+                    tx.rollback();
+                    session.clear();
+                    problem = invalid.getMessage();
+                }
+            } else if (post && "addAccount".equals(action)) {
+                Transaction tx = session.beginTransaction();
+                try {
+                    String key = accounts.add(session, request.getParameter("accountName")).getAccountKey();
+                    tx.commit();
+                    message = "Account added. On the PC, map \"" + key + "\" to its Claude settings folder; until then "
+                            + "its sessions start in Personal.";
+                } catch (IllegalArgumentException invalid) {
+                    tx.rollback();
+                    problem = invalid.getMessage();
                 }
             } else if (post && "createKey".equals(action)) {
                 String type = request.getParameter("clientType");
@@ -172,6 +203,23 @@ public class AgentSettingsServlet extends ClientServlet {
             out.println("<tr class=\"boxed\"><td class=\"boxed-submit\" colspan=\"2\"><input type=\"submit\" value=\"Save\"></td></tr>");
             out.println("</table></form>");
 
+            out.println("<h2>Claude accounts</h2>");
+            out.println("<p>The account Start opens Claude in, by bill code. A project can choose its own on its edit "
+                    + "page. Anything not set uses Personal. Saved sessions resume in the account they ran in.</p>");
+            out.println("<form method=\"POST\" action=\"AgentSettingsServlet\">"
+                    + "<input type=\"hidden\" name=\"action\" value=\"saveAccounts\"><table class=\"boxed\">");
+            for (BillCode billCode : listBillCodes(session, appReq.getActiveWorkspaceId())) {
+                String label = n(billCode.getBillLabel()).length() == 0 ? billCode.getBillCode() : billCode.getBillLabel();
+                out.println("<tr class=\"boxed\"><th class=\"boxed\">" + escapeHtmlAttribute(label)
+                        + "</th><td class=\"boxed\">" + agentAccountSelect(session, "account_" + billCode.getBillCode(),
+                                billCode.getAgentAccountKey(), "Personal (not set)") + "</td></tr>");
+            }
+            out.println("<tr class=\"boxed\"><td class=\"boxed-submit\" colspan=\"2\"><input type=\"submit\" value=\"Save\"></td></tr>");
+            out.println("</table></form>");
+            out.println("<form method=\"POST\" action=\"AgentSettingsServlet\"><input type=\"hidden\" name=\"action\" "
+                    + "value=\"addAccount\">Another account: <input type=\"text\" name=\"accountName\" size=\"24\" "
+                    + "maxlength=\"60\"> <input type=\"submit\" value=\"Add\"></form>");
+
             out.println("<h2>Launcher buttons on this computer</h2>");
             out.println("<p>Folder, Terminal, Start, New and Resume open things on your Windows PC through the "
                     + "<code>dandelion:</code> link handler. They show only in a Windows desktop browser that has "
@@ -227,6 +275,13 @@ public class AgentSettingsServlet extends ClientServlet {
         } finally {
             appReq.close();
         }
+    }
+
+    /** The workspace's bill codes in use, by label. */
+    @SuppressWarnings("unchecked")
+    private List<BillCode> listBillCodes(Session session, Integer workspaceId) {
+        return session.createQuery("from BillCode where workspaceId = :workspaceId and visible = 'Y' order by billLabel")
+                .setParameter("workspaceId", workspaceId).list();
     }
 
     @SuppressWarnings("unchecked")
