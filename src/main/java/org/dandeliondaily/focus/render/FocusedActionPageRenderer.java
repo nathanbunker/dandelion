@@ -21,7 +21,6 @@ import org.openimmunizationsoftware.pt.model.WebUser;
 public class FocusedActionPageRenderer {
         private final FocusEffortRenderer effortRenderer = new FocusEffortRenderer();
 
-        private static final String SWITCH_URL_PREFIX = "FocusedActionServlet?action=switchAction&completingActionNextId=";
 
         private final ActionEditorRenderer actionEditorRenderer = new ActionEditorRenderer();
         private final ActionRescheduleRenderer actionRescheduleRenderer = new ActionRescheduleRenderer();
@@ -29,7 +28,7 @@ public class FocusedActionPageRenderer {
         private final FocusActionPickerRenderer pickerRenderer = new FocusActionPickerRenderer();
         private final FocusActionSearchRenderer searchRenderer = new FocusActionSearchRenderer("FocusedActionServlet");
         private final FocusLauncherRenderer launcherRenderer = new FocusLauncherRenderer();
-        private final FocusAgentBarRenderer agentBarRenderer = new FocusAgentBarRenderer();
+        private final org.dandeliondaily.lanes.render.FocusLanesRenderer lanesRenderer = new org.dandeliondaily.lanes.render.FocusLanesRenderer();
         private final FocusThemeRenderer themeRenderer = new FocusThemeRenderer();
         private final ProjectDisplayLabelService projectDisplayLabelService = new ProjectDisplayLabelService();
 
@@ -242,71 +241,8 @@ public class FocusedActionPageRenderer {
                 }
         }
 
-        /** One fixed position in the switch bar. An empty slot has actionNextId 0. */
-        public static class SwitchSlot {
-                private final int actionNextId;
-                private final String projectName;
-                private final String description;
-                private final int minutesToday;
-                private final boolean completed;
-                private final boolean current;
-                private String projectIcon = "";
-
-                public SwitchSlot(int actionNextId, String projectName, String description, int minutesToday,
-                                boolean completed, boolean current) {
-                        this.actionNextId = actionNextId;
-                        this.projectName = projectName;
-                        this.description = description;
-                        this.minutesToday = minutesToday;
-                        this.completed = completed;
-                        this.current = current;
-                }
-
-                public static SwitchSlot empty() {
-                        return new SwitchSlot(0, "", "", 0, false, false);
-                }
-
-                public boolean isEmpty() {
-                        return actionNextId <= 0;
-                }
-
-                public int getActionNextId() {
-                        return actionNextId;
-                }
-
-                public String getProjectName() {
-                        return projectName;
-                }
-
-                public String getDescription() {
-                        return description;
-                }
-
-                public int getMinutesToday() {
-                        return minutesToday;
-                }
-
-                public boolean isCompleted() {
-                        return completed;
-                }
-
-                public boolean isCurrent() {
-                        return current;
-                }
-
-                public SwitchSlot withProjectIcon(String projectIcon) {
-                        this.projectIcon = projectIcon == null ? "" : projectIcon.trim();
-                        return this;
-                }
-
-                public String getProjectIcon() {
-                        return projectIcon;
-                }
-        }
-
         public void render(AppReq appReq, ActionNext action, String notes,
                         MeetingsData meetings,
-                        List<SwitchSlot> switchSlots,
                         int spentMinutes, int estimateMinutes, boolean runningClock, int nowMinute,
                         int spentMinutesThisWeek, int todayBillableMinutes,
                         int todayTargetMinutes, int weekTargetMinutes,
@@ -315,7 +251,7 @@ public class FocusedActionPageRenderer {
                         String quickCaptureSentenceValue, List<String> quickCaptureProjectNames,
                         boolean quickCaptureFocusRequested, int editorOpenActionNextId,
                         ActionThreadService.Thread history) {
-                render(appReq, action, notes, meetings, switchSlots, spentMinutes, estimateMinutes, runningClock,
+                render(appReq, action, notes, meetings, spentMinutes, estimateMinutes, runningClock,
                                 nowMinute, spentMinutesThisWeek, todayBillableMinutes, todayTargetMinutes,
                                 weekTargetMinutes, dayRemainingMinutes, dayUnestimatedCount, upNext, projectData,
                                 quickCaptureSentenceValue, quickCaptureProjectNames, quickCaptureFocusRequested,
@@ -325,7 +261,6 @@ public class FocusedActionPageRenderer {
         /** As above, plus the working-session controls (FocusLauncherRenderer) for the action. */
         public void render(AppReq appReq, ActionNext action, String notes,
                         MeetingsData meetings,
-                        List<SwitchSlot> switchSlots,
                         int spentMinutes, int estimateMinutes, boolean runningClock, int nowMinute,
                         int spentMinutesThisWeek, int todayBillableMinutes,
                         int todayTargetMinutes, int weekTargetMinutes,
@@ -343,7 +278,7 @@ public class FocusedActionPageRenderer {
 
                 out.println("<div class=\"fa-page fa-timeline\">");
                 out.println("  <div class=\"fa-topbar\">");
-                renderSwitchBar(out, switchSlots, runningClock, action == null || action.isBillable());
+                lanesRenderer.renderLanes(out);
                 searchRenderer.renderButton(out);
                 quickCaptureRenderer.render(out, new QuickCaptureRenderer.Config("FocusedActionServlet")
                                 .sentenceValue(quickCaptureSentenceValue)
@@ -351,7 +286,7 @@ public class FocusedActionPageRenderer {
                                 .focusRequested(quickCaptureFocusRequested)
                                 .boxClass("fa-quick-capture-box"));
                 out.println("  </div>");
-                agentBarRenderer.render(out);
+                lanesRenderer.renderRow(out, appReq, action);
                 searchRenderer.renderDialog(out);
                 out.println(
                                 "  <button class=\"fa-close\" title=\"Back to Dandelion Dashboard\" onclick=\"window.location.href='"
@@ -365,6 +300,7 @@ public class FocusedActionPageRenderer {
                         out.println("        <h1 class=\"fa-title\">No current action selected</h1>");
                         out.println("        <p class=\"fa-subtitle\">Return to dashboard to choose an action.</p>");
                         out.println("      </div>");
+                        lanesRenderer.renderDrawer(out);
                         out.println("    </section>");
                         out.println("    <section class=\"fa-right\">"
                                         + "<div class=\"fa-empty-clock\">No timer context</div>"
@@ -438,6 +374,7 @@ public class FocusedActionPageRenderer {
                 renderHistoryDrawer(out, appReq.getWebUser(), history);
                 effortRenderer.renderDrawer(out, effortData);
                 effortRenderer.renderScript(out, effortData);
+                lanesRenderer.renderDrawer(out);
                 pickerRenderer.render(out, "fa-upnext-drawer", "Up next", upNext.getGroups(),
                                 upNext.getHiddenCount() > 0 ? "Nothing left in today's list that the filter shows."
                                                 : "Nothing left in today's list.",
@@ -994,10 +931,7 @@ public class FocusedActionPageRenderer {
                 out.println("        if (todayEl) { todayEl.textContent = faFormatMinutes(faState.todayBillableMinutes); }");
                 out.println("        var weekEl = document.getElementById('fa-week-time');");
                 out.println("        if (weekEl) { weekEl.textContent = faFormatMinutes(faState.spentMinutesThisWeek); }");
-                out.println("        var switchTimeEl = document.getElementById('fa-switch-current-time');");
-                out.println("        if (switchTimeEl) { switchTimeEl.textContent = faFormatMinutes(faState.spentMinutes); }");
-                out.println("        var switchTile = document.getElementById('fa-switch-current');");
-                out.println("        if (switchTile) { switchTile.classList.toggle('fa-switch-running', faState.runningClock); }");
+                out.println("        if (window.faLanesClock) { faLanesClock(); }");
                 out.println("        faUpdateStatusAndGauge();");
                 out.println("        faDrawClock();");
                 out.println("      });");
@@ -1461,71 +1395,6 @@ public class FocusedActionPageRenderer {
                 out.println("  }");
         }
 
-        /**
-         * Fixed-position tiles for the actions being juggled. Clicking a tile, or pressing Alt+1..4,
-         * switches to it and moves a running clock along with it.
-         */
-        private void renderSwitchBar(PrintWriter out, List<SwitchSlot> switchSlots, boolean runningClock,
-                        boolean currentBillable) {
-                out.println("  <nav class=\"fa-switch-bar\" aria-label=\"Switch action\">");
-                int position = 0;
-                for (SwitchSlot slot : switchSlots) {
-                        position++;
-                        String key = "<span class=\"fa-switch-key\">" + position + "</span>";
-                        if (slot.isEmpty()) {
-                                out.println("    <div class=\"fa-switch-tile fa-switch-empty\" data-switch-slot=\"" + position
-                                                + "\">" + key + "<span class=\"fa-switch-desc\">Open slot</span></div>");
-                                continue;
-                        }
-                        String classes = "fa-switch-tile"
-                                        + (slot.isCurrent() ? " fa-switch-current" : "")
-                                        + (slot.isCurrent() && runningClock ? " fa-switch-running" : "")
-                                        + (slot.isCurrent() && !currentBillable ? " fa-switch-personal" : "")
-                                        + (slot.isCompleted() ? " fa-switch-done" : "")
-                                        + (slot.getProjectIcon().length() > 0 ? " fa-switch-has-icon" : "");
-                        String title = (slot.isCurrent() ? "Current action" : "Alt+" + position + " to switch")
-                                        + ": " + slot.getProjectName() + " - " + slot.getDescription();
-                        String meta = "<span" + (slot.isCurrent() ? " id=\"fa-switch-current-time\"" : "") + ">"
-                                        + formatMinutes(slot.getMinutesToday()) + "</span> today"
-                                        + (slot.isCompleted() ? " &middot; &#10003; done" : "");
-                        String body = key
-                                        + (slot.getProjectIcon().length() > 0
-                                                        ? "<span class=\"fa-switch-icon\" aria-hidden=\"true\">"
-                                                                        + escapeHtml(slot.getProjectIcon()) + "</span>"
-                                                        : "")
-                                        + "<span class=\"fa-switch-project\">" + escapeHtml(slot.getProjectName()) + "</span>"
-                                        + "<span class=\"fa-switch-desc\">" + escapeHtml(slot.getDescription()) + "</span>"
-                                        + "<span class=\"fa-switch-meta\">" + meta + "</span>";
-                        if (slot.isCurrent()) {
-                                out.println("    <div id=\"fa-switch-current\" class=\"" + classes + "\" data-switch-slot=\""
-                                                + position + "\" title=\"" + escapeHtml(title) + "\">" + body + "</div>");
-                        } else {
-                                out.println("    <a class=\"" + classes + "\" data-switch-slot=\"" + position + "\" href=\""
-                                                + escapeHtml(SWITCH_URL_PREFIX) + slot.getActionNextId() + "\" title=\""
-                                                + escapeHtml(title) + "\">" + body + "</a>");
-                        }
-                }
-                out.println("  </nav>");
-                out.println("<script>");
-                out.println("  document.addEventListener('keydown', function(e) {");
-                out.println("    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) { return; }");
-                out.println("    var match = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || '');");
-                out.println("    if (!match) { return; }");
-                out.println("    var tile = document.querySelector('[data-switch-slot=\"' + match[1] + '\"]');");
-                out.println("    if (!tile) { return; }");
-                out.println("    e.preventDefault();");
-                out.println("    if (!tile.href) { return; }");
-                out.println("    var el = document.activeElement;");
-                out.println("    var typing = el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text')) && (el.value || '').trim().length > 0;");
-                out.println("    if (typing || document.querySelector('.fa-modal-open')) {");
-                out.println("      tile.classList.add('fa-switch-blocked'); setTimeout(function() { tile.classList.remove('fa-switch-blocked'); }, 700);");
-                out.println("      return;");
-                out.println("    }");
-                out.println("    window.location.href = tile.href;");
-                out.println("  });");
-                out.println("</script>");
-        }
-
         private static final String UP_NEXT_SWITCH_URL_PREFIX = "FocusedActionServlet?action=switchAction&amp;completingActionNextId=";
 
         /**
@@ -1849,24 +1718,6 @@ public class FocusedActionPageRenderer {
                 out.println(
                                 "  .fa-page { height: 100vh; overflow: hidden; background: linear-gradient(160deg, var(--fa-bg-f6f8f5) 0%, var(--fa-bg-edf2ec) 48%, var(--fa-bg-f8fbf7) 100%); box-sizing: border-box; padding: 8px 10px 10px 10px; position: relative; display: flex; flex-direction: column; }");
                 out.println("  .fa-topbar { flex: 0 0 auto; display: flex; align-items: stretch; gap: 10px; margin-bottom: 8px; padding-right: 50px; }");
-                out.println("  .fa-switch-bar { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }");
-                out.println("  .fa-switch-tile { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; min-height: 58px; box-sizing: border-box; padding: 6px 10px 6px 36px; border: 1px solid var(--fa-bd-ced8cb); border-radius: 8px; background: var(--fa-bg-ffffffd4); color: var(--fa-fg-274127); text-decoration: none; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }");
-                out.println("  a.fa-switch-tile:hover { background: var(--fa-bg-edf5ea); border-color: var(--fa-bd-7f9b7f); }");
-                out.println("  .fa-switch-key { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; box-sizing: border-box; border: 1px solid var(--fa-bd-9fb09c); border-radius: 4px; background: var(--fa-bg-f6faf5); color: var(--fa-fg-4a6350); font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }");
-                out.println("  .fa-switch-project { font-size: 11px; letter-spacing: .03em; text-transform: uppercase; color: var(--fa-fg-4a6350); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }");
-                out.println("  .fa-switch-desc { font-size: 14px; font-weight: 600; color: var(--fa-fg-1f2f1f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }");
-                out.println("  .fa-switch-meta { font-size: 12px; color: var(--fa-fg-5b6b58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }");
-                out.println("  .fa-switch-current { border: 2px solid var(--fa-bd-2a6f2a); background: var(--fa-bg-e6f1df); padding: 5px 9px 5px 35px; }");
-                out.println("  .fa-switch-current .fa-switch-key { background: var(--fa-bg-2f8c2f); border-color: var(--fa-bd-2a6f2a); color: var(--fa-fg-ffffff); left: 8px; }");
-                out.println("  .fa-switch-running .fa-switch-meta::before { content: '\\25CF  timing \\00B7  '; color: var(--fa-fg-2f8c2f); font-weight: 700; }");
-                out.println("  .fa-switch-running.fa-switch-personal .fa-switch-meta::before { content: '\\25CF  off the clock \\00B7  '; color: var(--fa-fg-6e4a8c); }");
-                out.println("  .fa-switch-done .fa-switch-desc { color: var(--fa-fg-5e6b5c); }");
-                out.println("  .fa-switch-empty { border-style: dashed; background: transparent; box-shadow: none; }");
-                out.println("  .fa-switch-empty .fa-switch-desc { color: var(--fa-fg-9aa79a); font-weight: 400; font-size: 13px; }");
-                out.println("  .fa-switch-empty .fa-switch-key { color: var(--fa-fg-9aa79a); border-color: var(--fa-bd-c9d2c7); background: transparent; }");
-                out.println("  .fa-switch-icon { position: absolute; top: 3px; right: 7px; font-size: 20px; line-height: 1; }");
-                out.println("  .fa-switch-has-icon .fa-switch-project { padding-right: 22px; }");
-                out.println("  .fa-switch-blocked { outline: 2px solid var(--fa-bd-cb2c1f); outline-offset: 1px; }");
                 out.println(
                                 "  .fa-close { position: fixed; right: 14px; top: 10px; border: 1px solid var(--fa-bd-7f8f7f); background: var(--fa-bg-ffffff); width: 38px; height: 38px; border-radius: 8px; font-size: 26px; line-height: 30px; cursor: pointer; z-index: 60; }");
                 out.println(
@@ -2116,7 +1967,6 @@ public class FocusedActionPageRenderer {
                 out.println("  @media (max-width: 900px) {");
                 out.println("    .fa-page { height: auto; min-height: 100vh; overflow: visible; }");
                 out.println("    .fa-topbar { flex-direction: column; }");
-                out.println("    .fa-switch-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }");
                 out.println("    .fa-shell { grid-template-columns: 1fr; }");
                 out.println("    .fa-left-scroll { height: auto; max-height: none; }");
                 out.println("    .fa-panel { flex: none; }");

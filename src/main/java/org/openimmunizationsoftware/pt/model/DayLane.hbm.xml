@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+"https://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping package="org.openimmunizationsoftware.pt.model">
+    <class name="DayLane" table="day_lane">
+        <id name="dayLaneId" type="int">
+            <column name="day_lane_id" />
+            <generator class="native" />
+        </id>
+        <property name="webUserId" type="int">
+            <column name="web_user_id" not-null="true" />
+        </property>
+        <property name="workspaceId" type="int">
+            <column name="workspace_id" not-null="true" />
+        </property>
+        <property name="laneDate" type="date">
+            <column name="lane_date" not-null="true" />
+        </property>
+        <property name="slot" type="int">
+            <column name="slot" not-null="true" />
+        </property>
+        <property name="projectId" type="int">
+            <column name="project_id" not-null="true" />
+        </property>
+    </class>
+</hibernate-mapping>

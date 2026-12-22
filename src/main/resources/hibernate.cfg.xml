@@ -84,6 +84,7 @@
     <mapping resource="org/openimmunizationsoftware/pt/model/EffortStep.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/EffortFollowUp.hbm.xml"/>
     <mapping resource="org/openimmunizationsoftware/pt/model/EffortLog.hbm.xml"/>
+    <mapping resource="org/openimmunizationsoftware/pt/model/DayLane.hbm.xml"/>
     
   </session-factory>
 </hibernate-configuration>

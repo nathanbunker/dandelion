@@ -57,6 +57,14 @@ public class GetPlanningContextTool implements McpTool {
                 + "Plan by days: use dayLoad to fit each day to its total, choose each action's day and bucket "
                 + "(Committed = must be done that day, Will, Might), and push the rest to named days. Don't "
                 + "plan by time of day or around meetings: availableMinutes is a daily total, not a schedule. "
+                + "When the range includes today and nothing is filtered, \"lanes\" is today's lanes from the Focused "
+                + "page: lane 1 Work hygiene (work actions made from templates; doneToday of total), lanes 2-4 the "
+                + "work projects picked for the day (projectId, projectName, runningEffort, queuedEfforts, and "
+                + "nothingToday true when the picked project has nothing scheduled today: schedule a step there), lane "
+                + "5 Other (everything else, including personal Morning and Afternoon items); picksFrom is the day "
+                + "the picks were made (an earlier day when today's haven't been changed). Each lane lists its open "
+                + "actionIds (agents that need the person first, then working agents) and counts (needsYou, "
+                + "working, ready). Every action of the day is in exactly one lane; meetings are in none. "
                 + "Read-only.";
     }
 

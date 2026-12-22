@@ -1,0 +1,83 @@
+/* Lanes on the Focused page (FocusLanesRenderer, js/focus-lanes.js). Colours are the page's palette
+   variables (FocusThemeRenderer), so dark mode follows. */
+
+/* Row 1: five lane tiles in the top bar, where the switch bar was. */
+.fa-lanes { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: 8px; }
+.fa-lane { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; min-height: 58px; box-sizing: border-box; padding: 6px 10px 6px 36px; border: 1px solid var(--fa-bd-ced8cb); border-radius: 8px; background: var(--fa-bg-ffffffd4); color: var(--fa-fg-274127); text-align: left; font: inherit; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+.fa-lane:hover { background: var(--fa-bg-edf5ea); border-color: var(--fa-bd-7f9b7f); }
+.fa-lane-key { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; box-sizing: border-box; border: 1px solid var(--fa-bd-9fb09c); border-radius: 4px; background: var(--fa-bg-f6faf5); color: var(--fa-fg-4a6350); font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+.fa-lane-name { font-size: 14px; font-weight: 600; color: var(--fa-fg-1f2f1f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-lane-icon { margin-right: 4px; }
+.fa-lane-meta { font-size: 12px; color: var(--fa-fg-5b6b58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-lane-counts b { font-weight: 700; margin-right: 6px; }
+.fa-lane-c-needs { color: var(--fa-fg-9a5b00); }
+.fa-lane-c-working { color: var(--fa-fg-2a4f9e); }
+.fa-lane-c-ready { color: var(--fa-fg-4a6350); }
+.fa-lane-sel { border: 2px solid var(--fa-bd-2a6f2a); background: var(--fa-bg-e6f1df); padding: 5px 9px 5px 35px; }
+.fa-lane-sel .fa-lane-key { background: var(--fa-bg-2f8c2f); border-color: var(--fa-bd-2a6f2a); color: var(--fa-fg-ffffff); left: 8px; }
+.fa-lane-here .fa-lane-name::after { content: ' \25CF'; color: var(--fa-fg-2f8c2f); font-size: 11px; }
+.fa-lane-amber { border-color: var(--fa-bd-e0a640); background: var(--fa-bg-fff6e3); }
+.fa-lane-amber.fa-lane-sel { border-color: var(--fa-bd-b08a2e); background: var(--fa-bg-fbf0d9); }
+.fa-lane-amber .fa-lane-meta { color: var(--fa-fg-8a4f00); font-weight: 600; }
+.fa-lane-empty { border-style: dashed; background: transparent; box-shadow: none; }
+.fa-lane-empty .fa-lane-name { color: var(--fa-fg-9aa79a); font-weight: 400; font-size: 13px; }
+.fa-lane-pickbtn { align-self: stretch; padding: 0 10px; border: 1px solid var(--fa-bd-ced8cb); border-radius: 8px; background: transparent; color: var(--fa-fg-4a6350); font: inherit; font-size: 12px; cursor: pointer; }
+.fa-lane-pickbtn:hover { background: var(--fa-bg-edf5ea); border-color: var(--fa-bd-7f9b7f); }
+
+/* Row 2: the selected lane's tiles, where the Agent bar was. */
+.fa-lane-row { flex: 0 0 auto; display: flex; align-items: stretch; gap: 6px; margin: -2px 50px 8px 0; min-width: 0; min-height: 44px; overflow-x: auto; scrollbar-width: thin; }
+.fa-lane-none { align-self: center; padding: 0 4px; color: var(--fa-fg-8a968a); font-size: 13px; }
+.fa-lane-none button { margin-left: 6px; padding: 2px 8px; border: 1px solid var(--fa-bd-7f9b7f); border-radius: 6px; background: var(--fa-bg-eef6ec); color: var(--fa-fg-274127); font: inherit; font-size: 12px; cursor: pointer; }
+.fa-lt-label { flex: 0 0 auto; align-self: center; writing-mode: vertical-rl; transform: rotate(180deg); max-height: 44px; overflow: hidden; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fa-fg-6b7d68); margin-left: 4px; }
+.fa-lt-label-needs { color: var(--fa-fg-9a5b00); }
+.fa-lt { position: relative; flex: 0 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 240px; box-sizing: border-box; padding: 5px 9px; border: 1px solid var(--fa-bd-ced8cb); border-radius: 8px; background: var(--fa-bg-ffffffd9); color: var(--fa-fg-243b24); text-decoration: none; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+a.fa-lt:hover { border-color: var(--fa-bd-7f9b7f); background: var(--fa-bg-ffffff); }
+.fa-lt-id { grid-row: 1 / span 2; font: 700 15px/1 ui-monospace, Consolas, monospace; color: var(--fa-fg-4a6350); }
+.fa-lt-desc { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-lt-meta { font-size: 11px; color: var(--fa-fg-5b6b58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-lt-meta a { color: var(--fa-fg-2a6f2a); font-weight: 700; text-decoration: none; }
+.fa-lt-eff { color: var(--fa-fg-2a6f2a); font-weight: 600; }
+.fa-lt-late { color: var(--fa-fg-aa3333); font-weight: 600; }
+.fa-lt-might .fa-lt-desc, .fa-lt-would .fa-lt-desc { font-style: italic; font-weight: 500; }
+.fa-lt-needs { border-color: var(--fa-bd-e0a640); background: var(--fa-bg-fff6e3); box-shadow: 0 0 0 2px var(--fa-sh-f6d9a0); }
+.fa-lt-needs .fa-lt-id { color: var(--fa-fg-8a4f00); }
+.fa-lt-working { border-color: var(--fa-bd-b9c8e6); background: var(--fa-bg-f3f6fd); }
+.fa-lt-working .fa-lt-meta::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--fa-bg-4a72c4); vertical-align: 0; animation: fa-lt-pulse 1.6s ease-in-out infinite; }
+.fa-lt-ready { border-style: dashed; border-color: var(--fa-bd-a9bba6); background: var(--fa-bg-fbfdfa); }
+.fa-lt-closed { width: auto; min-width: 220px; max-width: 360px; border-color: var(--fa-bd-b7d3b2); background: var(--fa-bg-eff7ed); }
+.fa-lt-closed .fa-lt-meta { overflow: visible; }
+.fa-lt-closed .fa-lt-id { color: var(--fa-fg-2f7a2f); text-decoration: line-through; text-decoration-thickness: 2px; }
+.fa-lt-personal .fa-lt-id { color: var(--fa-fg-6e4a8c); }
+.fa-lt-current { border: 2px solid var(--fa-bd-2a6f2a); background: var(--fa-bg-e6f1df); padding: 4px 8px; }
+.fa-lt-running .fa-lt-meta::before { content: '\25CF  timing \00B7  '; color: var(--fa-fg-2f8c2f); font-weight: 700; }
+.fa-lt-running.fa-lt-personal .fa-lt-meta::before { content: '\25CF  off the clock \00B7  '; color: var(--fa-fg-6e4a8c); }
+.fa-lt-stale { opacity: .6; border-style: dashed; }
+.fa-lt-working.fa-lt-stale .fa-lt-meta::before { animation: none; background: var(--fa-bg-9aa79a); }
+.fa-lt-end { position: absolute; top: 2px; right: 3px; padding: 0 4px; border: 0; background: transparent; color: var(--fa-fg-7a6a5a); font-size: 13px; line-height: 1; cursor: pointer; }
+.fa-lt-end:hover { color: var(--fa-fg-aa3333); }
+@keyframes fa-lt-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .fa-lt-working .fa-lt-meta::before { animation: none; } }
+
+/* The Today's lanes drawer (left column). */
+.fa-ld-body { font-size: 14px; }
+.fa-ld-note { margin: 0 0 10px 0; color: var(--fa-fg-5b6b58); font-size: 13px; }
+.fa-ld-lane { margin: 0 0 12px 0; padding: 8px 10px; border: 1px solid var(--fa-bd-d8e0d6); border-radius: 8px; background: var(--fa-bg-fcfffb); }
+.fa-ld-lane-fixed { background: transparent; border-style: dashed; color: var(--fa-fg-5b6b58); font-size: 13px; }
+.fa-ld-amber { border-color: var(--fa-bd-e0a640); background: var(--fa-bg-fff6e3); }
+.fa-ld-head { display: flex; align-items: center; gap: 8px; }
+.fa-ld-head select { flex: 1; min-width: 0; padding: 3px 4px; border: 1px solid var(--fa-bd-bfcdbb); border-radius: 5px; font: inherit; background: var(--fa-bg-fcfffb); color: var(--fa-fg-1f2f1f); }
+.fa-ld-key { display: inline-block; width: 20px; height: 20px; box-sizing: border-box; border: 1px solid var(--fa-bd-9fb09c); border-radius: 4px; color: var(--fa-fg-4a6350); font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+.fa-ld-sub { margin: 6px 0 0 28px; font-size: 13px; }
+.fa-ld-sub b { font-weight: 600; }
+.fa-ld-warn { color: var(--fa-fg-8a4f00); font-weight: 600; }
+.fa-ld-queue { margin: 4px 0 0 0; padding-left: 20px; color: var(--fa-fg-4a5d47); }
+.fa-ld-btn { margin-top: 6px; padding: 3px 10px; border: 1px solid var(--fa-bd-7f9b7f); border-radius: 6px; background: var(--fa-bg-eef6ec); color: var(--fa-fg-274127); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fa-ld-btn:hover { background: var(--fa-bg-e6f1df); }
+.fa-ld-btn[disabled] { opacity: .5; cursor: default; }
+.fa-ld-muted { color: var(--fa-fg-8a968a); }
+.fa-ld-hint { font-size: 12px; color: var(--fa-fg-8a968a); }
+
+@media (max-width: 900px) {
+  .fa-lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fa-lane-row { margin-right: 0; }
+}

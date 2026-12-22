@@ -29,7 +29,6 @@ import org.dandeliondaily.focus.service.FocusActionSearchService;
 import org.dandeliondaily.focus.service.FocusMeetingService;
 import org.dandeliondaily.focus.service.FocusProjectActionsService;
 import org.dandeliondaily.focus.service.FocusQueueFilter;
-import org.dandeliondaily.focus.service.FocusSwitchSlotService;
 import org.dandeliondaily.planahead.service.PlanAheadDayCapacityService;
 import org.dandeliondaily.shared.service.ActionNotesService;
 import org.dandeliondaily.shared.service.ActionStartService;
@@ -75,14 +74,11 @@ public class FocusedActionServlet extends ClientServlet {
     private static final DateTimeFormatter MEETING_TIME_FORMAT = DateTimeFormatter.ofPattern("h:mm");
     private static final String SESSION_PRE_MEETING_ACTION_ID = "FOCUS_PRE_MEETING_ACTION_ID";
     private static final String SESSION_MEETING_ACTIVE = "FOCUS_MEETING_ACTIVE";
-    private static final String SESSION_RECENT_FOCUSED_ACTION_IDS = "FOCUS_RECENT_ACTION_IDS";
-    private static final String SESSION_SWITCH_SLOT_IDS = "FOCUS_SWITCH_SLOT_IDS";
 
     private final DashboardCurrentActionService dashboardCurrentActionService = new DashboardCurrentActionService();
     private final DashboardTodayColumnService dashboardTodayColumnService = new DashboardTodayColumnService();
     private final FocusedActionPageRenderer focusedActionPageRenderer = new FocusedActionPageRenderer();
     private final PlanAheadDayCapacityService dayCapacityService = new PlanAheadDayCapacityService();
-    private final FocusSwitchSlotService switchSlotService = new FocusSwitchSlotService();
     private final FocusMeetingService focusMeetingService = new FocusMeetingService();
     private final org.dandeliondaily.sessions.service.AgentBarService agentBarService =
             new org.dandeliondaily.sessions.service.AgentBarService();
@@ -154,10 +150,6 @@ public class FocusedActionServlet extends ClientServlet {
                 handleSaveQueueFilter(appReq);
                 return;
             }
-            if ("agentBar".equals(action)) {
-                handleAgentBar(appReq);
-                return;
-            }
             if ("markSessionEnded".equals(action)) {
                 handleMarkSessionEnded(appReq);
                 return;
@@ -193,7 +185,6 @@ public class FocusedActionServlet extends ClientServlet {
             // After completing an action, if no current action is selected, redirect to
             // dashboard
             ActionNext currentAction = reloadCurrentAction(appReq);
-            List<Integer> switchSlotIds = trackFocusedActionSelection(appReq, currentAction);
             if (currentAction == null && ACTION_WORK_NEXT.equals(action)
                     && ACTION_COMPLETE.equalsIgnoreCase(n(appReq.getRequest().getParameter(PARAM_WORK_STATUS)))) {
                 appReq.getResponse().sendRedirect("FocusedActionServlet");
@@ -212,8 +203,6 @@ public class FocusedActionServlet extends ClientServlet {
 
             String notes = actionNotesService.read(currentAction);
             FocusedActionPageRenderer.MeetingsData meetingsData = buildMeetingsData(appReq, currentAction);
-            List<FocusedActionPageRenderer.SwitchSlot> switchSlots = loadSwitchSlots(appReq, switchSlotIds,
-                    currentAction);
             boolean runningClock = appReq.getTimeTracker() != null && appReq.getTimeTracker().isRunningClock();
             int nowMinute = appReq.getWebUser().getLocalDateTimeNow().getMinute();
             FocusedActionPageRenderer.UpNextData upNextData = buildUpNextData(appReq, currentAction, queueFilter);
@@ -228,7 +217,7 @@ public class FocusedActionServlet extends ClientServlet {
 
             appReq.setTitle("Focused Action");
             printFocusedHead(appReq);
-            focusedActionPageRenderer.render(appReq, currentAction, notes, meetingsData, switchSlots,
+            focusedActionPageRenderer.render(appReq, currentAction, notes, meetingsData,
                     spentMinutes,
                     estimateMinutes, runningClock, nowMinute, spentMinutesThisWeek, todayBillableMinutes,
                     todayTargetMinutes, weekTargetMinutes,
@@ -508,14 +497,6 @@ public class FocusedActionServlet extends ClientServlet {
             }
             sendJsonResponse(appReq, false, refused.getMessage(), null);
         }
-    }
-
-    /** The Agent bar's data (AgentBarService), polled by the page every 10 seconds. */
-    private void handleAgentBar(AppReq appReq) throws Exception {
-        Integer workspaceId = appReq.getActiveWorkspaceId();
-        Map<String, Object> data = agentBarService.snapshot(appReq.getDataSession(), appReq.getWebUser(),
-                workspaceId == null ? 0 : workspaceId.intValue(), new java.util.Date());
-        sendJsonResponse(appReq, true, "", data);
     }
 
     private void handleMarkSessionEnded(AppReq appReq) throws Exception {
@@ -1060,82 +1041,6 @@ public class FocusedActionServlet extends ClientServlet {
 
     private String formatMeetingTime(long epochMs, WebUser webUser) {
         return java.time.Instant.ofEpochMilli(epochMs).atZone(webUser.getZoneId()).format(MEETING_TIME_FORMAT);
-    }
-
-    private List<FocusedActionPageRenderer.SwitchSlot> loadSwitchSlots(AppReq appReq, List<Integer> slotIds,
-            ActionNext currentAction) {
-        List<FocusedActionPageRenderer.SwitchSlot> slots = new ArrayList<FocusedActionPageRenderer.SwitchSlot>();
-        Session dataSession = appReq.getDataSession();
-        Map<Integer, Integer> minutesToday = loadMinutesTodayByAction(appReq, slotIds);
-        int currentId = currentAction == null ? 0 : currentAction.getActionNextId();
-        for (Integer slotId : slotIds) {
-            ActionNext item = slotId.intValue() > 0 ? (ActionNext) dataSession.get(ActionNext.class, slotId) : null;
-            if (item == null) {
-                slots.add(FocusedActionPageRenderer.SwitchSlot.empty());
-                continue;
-            }
-            String description = n(item.getNextDescription());
-            if (description.length() == 0) {
-                description = "[No description]";
-            }
-            Integer minutes = minutesToday.get(slotId);
-            slots.add(new FocusedActionPageRenderer.SwitchSlot(item.getActionNextId(),
-                    getActionProjectDisplayName(dataSession, appReq.getWebUser(), item), description,
-                    minutes == null ? 0 : minutes.intValue(),
-                    item.getNextActionStatus() == ProjectNextActionStatus.COMPLETED,
-                    item.getActionNextId() == currentId).withProjectIcon(projectIcon(item)));
-        }
-        return slots;
-    }
-
-    private List<Integer> trackFocusedActionSelection(AppReq appReq, ActionNext action) {
-        HttpSession session = appReq.getRequest().getSession(true);
-        List<Integer> recentActionIds = getRecentFocusedActionIds(session);
-        if (action != null) {
-            Integer actionId = Integer.valueOf(action.getActionNextId());
-            recentActionIds.remove(actionId);
-            recentActionIds.add(0, actionId);
-            while (recentActionIds.size() > 10) {
-                recentActionIds.remove(recentActionIds.size() - 1);
-            }
-            session.setAttribute(SESSION_RECENT_FOCUSED_ACTION_IDS, recentActionIds);
-        }
-
-        List<Integer> slotIds = readIntegerList(session.getAttribute(SESSION_SWITCH_SLOT_IDS));
-        Set<Integer> unavailableIds = new HashSet<Integer>();
-        for (Integer slotId : slotIds) {
-            if (slotId.intValue() <= 0) {
-                continue;
-            }
-            ActionNext item = (ActionNext) appReq.getDataSession().get(ActionNext.class, slotId);
-            // Concurrent actions live in the Agent bar, not the switch bar.
-            if (item == null || item.getNextActionStatus() == ProjectNextActionStatus.CANCELLED
-                    || item.isConcurrent()) {
-                unavailableIds.add(slotId);
-            }
-        }
-        slotIds = switchSlotService.place(slotIds, recentActionIds,
-                action == null || action.isConcurrent() ? 0 : action.getActionNextId(), unavailableIds);
-        session.setAttribute(SESSION_SWITCH_SLOT_IDS, new ArrayList<Integer>(slotIds));
-        return slotIds;
-    }
-
-    private List<Integer> getRecentFocusedActionIds(HttpSession session) {
-        return readIntegerList(session.getAttribute(SESSION_RECENT_FOCUSED_ACTION_IDS));
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<Integer> readIntegerList(Object value) {
-        List<Integer> ids = new ArrayList<Integer>();
-        if (!(value instanceof List<?>)) {
-            return ids;
-        }
-        for (Object entry : (List<Object>) value) {
-            if (entry instanceof Integer) {
-                ids.add((Integer) entry);
-            }
-        }
-        return ids;
     }
 
     private int loadBillableMinutesToday(AppReq appReq) {

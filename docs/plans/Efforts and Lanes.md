@@ -1,6 +1,6 @@
 ## Plan: Efforts and Lanes
 
-Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 built in 5.38.0, reviewed and deployed to production 2026-12-21 with v5.25; Phase 3 built in 5.39.0 and deployed to production 2026-12-22 (no migration).** This plan comes from Dandelion action
+Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 built in 5.38.0, reviewed and deployed to production 2026-12-21 with v5.25; Phase 3 built in 5.39.0 and deployed to production 2026-12-22 (no migration). Phase 4 built in 5.40.0 with v5.26 (2026-12-22, local and staged, not deployed), awaiting review.** This plan comes from Dandelion action
 [799740](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799740) (2026-12-21). The
 design was worked out with Nathan in that session. Treat the decisions below as settled. The background
 (how multi-step work runs today and the options that were weighed) is at the end. Mockup with real data (a
@@ -255,6 +255,46 @@ stale page (the Effort's asOf). Choices made while building, open to review:
 - **Verify:** on the local deploy against today's data, checking that each action is in exactly one lane, and
   that a picked project with nothing today turns amber. Then try it on production; Nathan expects to judge
   the layout there.
+
+**Phase 4 as built (5.40.0, migration v5.26).** `day_lane` keeps each day's picks (web user, workspace,
+date, slot 2–4, project). A day with no picks shows the last earlier day's; changing one writes all of
+today's. `LaneService` (org.dandeliondaily.lanes.service) sorts and starts; `LaneServlet` (GET the lanes,
+POST pick / startStep / startQueued) and MCP `get_planning_context` (a `lanes` part when the range
+includes today and nothing is filtered) both read `LaneService.build`. The page draws the lanes with
+`js/focus-lanes.js` and `css/focus-lanes.css` (palette colours, so dark mode follows), from the lanes
+printed with the page and then a fresh read every 10 seconds (every minute while hidden), as the Agent
+bar did. Choices made while building, open to review:
+- **Phase 0 check:** personal items with no time slot already show, as Afternoon
+  (`DashboardActionOrdering.getPersonalBucket`). The lanes use that same rule, so overdue Wake and Evening
+  items come in as Morning and Afternoon, as on the dashboard.
+- **The day's actions** are the Today column's (`buildOrderedCycleList`), plus Would-like items dated
+  today or earlier, any action with a live agent session (whatever its date), the current action, and
+  agent sessions closed in the last 30 minutes (shown done, with the actions that follow them).
+  **Meetings are in no lane:** they keep their place on the right and in the day strip.
+- **Row 1:** Work hygiene shows "N of M today" and the next item; a picked lane shows ◆ needs you,
+  ● working, ○ ready and "Effort · N to goal"; with nothing open today it turns amber ("⚠ Nothing today")
+  and clicking it opens the drawer; an empty slot says "Choose a project"; Other shows its counts and
+  personal count. A dot marks the current action's lane. A "Lanes…" button opens the drawer.
+- **Row 2** groups agents that need you, then working agents, then the rest in the day's order, closed
+  last. In Other the rest is grouped by project, then personal Morning, then Afternoon, each with a small
+  side label. Tiles show the agent state, "Effort · step X of Y · N to goal" or "thread · step N",
+  might / would like, and days late; the current one shows its minutes today and "timing". Stale agent
+  tiles keep the × (mark the session ended).
+- **Kept from the old rows:** Alt+1..5 now chooses a lane (it used to jump to a switch slot); clicking a
+  tile goes through switchAction, so a running clock moves with it and the action comes to today. The
+  switch bar's slot tracking, the Agent bar (FocusAgentBarRenderer, the agentBar endpoint) and
+  FocusSwitchSlotService are removed. The "refused while typing" flash went with the slot keys: choosing
+  a lane doesn't leave the page.
+- **Today's lanes drawer:** a project list (active work projects) per slot; picking a project already in
+  another slot swaps the two. For each pick: the running (or paused) Effort with its current step and
+  **Start today's step** (moves the step's open action to today, or makes a work action for the step and
+  links it), or **Go to today's step** when it is already in today's lanes; the queue, and **Start
+  "name"** for the next queued Effort when none is running. Both then switch to the step's action.
+- Verified locally on today's data (copy of production): all 97 of the day's actions in exactly one lane;
+  picks, a swap and a refused personal project; a picked project with nothing today amber in the page and
+  in MCP; Start on a queued Effort made and linked step 1's action and logged it; Start today's step
+  moved an overdue step action to today; in Chrome, the amber lane opened the drawer, a pick in the drawer
+  updated the lanes, Alt+5 chose Other, and a tile switched the action and its lane.
 
 #### Phase 5: the weekly picture
 

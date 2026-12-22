@@ -67,6 +67,14 @@ public class McpPlanningContextService {
         if (webUser != null) {
             result.put("efforts", McpEffortSupport.efforts(session, webUser, workspaceId, projectIds));
         }
+        // Today's lanes (the Focused page's), when the range includes today and nothing is filtered.
+        if (webUser != null && actionTypes.isEmpty() && projectIds.isEmpty()) {
+            LocalDate userToday = webUser.getLocalDateToday();
+            if (!userToday.isBefore(startDate) && !userToday.isAfter(endDate)) {
+                org.dandeliondaily.lanes.service.LaneService lanes = new org.dandeliondaily.lanes.service.LaneService();
+                result.put("lanes", lanes.forMcp(lanes.build(session, webUser, workspaceId, new Date(), 0)));
+            }
+        }
         // The load only means something over everything scheduled, so a filtered read has none.
         if (actionTypes.isEmpty() && projectIds.isEmpty()) {
             boolean complete = scheduled.size() < MAX_ACTIONS && overdue.size() < MAX_ACTIONS;

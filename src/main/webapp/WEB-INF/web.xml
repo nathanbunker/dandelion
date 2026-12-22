@@ -33,6 +33,10 @@
     <servlet-class>org.dandeliondaily.servlet.EffortServlet</servlet-class>
   </servlet>
   <servlet>
+    <servlet-name>LaneServlet</servlet-name>
+    <servlet-class>org.dandeliondaily.servlet.LaneServlet</servlet-class>
+  </servlet>
+  <servlet>
     <servlet-name>CloseOutServlet</servlet-name>
     <servlet-class>org.dandeliondaily.servlet.CloseOutServlet</servlet-class>
   </servlet>
@@ -382,6 +386,10 @@
   <servlet-mapping>
     <servlet-name>EffortServlet</servlet-name>
     <url-pattern>/EffortServlet</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>LaneServlet</servlet-name>
+    <url-pattern>/LaneServlet</url-pattern>
   </servlet-mapping>
   <servlet-mapping>
     <servlet-name>CloseOutServlet</servlet-name>
