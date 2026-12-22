@@ -1,6 +1,8 @@
 # Linked actions as one action in MCP: design
 
-Status: **approved by Nathan 2026-12-22, with all three recommendations** (action 799350); built in 5.41.0.
+Status: **approved by Nathan 2026-12-22, with all three recommendations** (action 799350); 5.41.0 deployed to
+production 2026-12-22 (no migration). A production close-out preview of 798660, a linked action, showed one row and
+one `confirmRow`. Still to do: a real `/close-out` of a linked action in production.
 
 ## Goal
 
