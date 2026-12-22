@@ -222,7 +222,7 @@ public final class CloseOutJson {
             if (row.actionNextId > 0) {
                 Map<String, Object> ref = new LinkedHashMap<String, Object>();
                 ref.put("actionNextId", Integer.valueOf(row.actionNextId));
-                ref.put("asOf", row.asOf);
+                ref.put("asOf", row.confirmAsOf());
                 confirm.add(ref);
             }
         }

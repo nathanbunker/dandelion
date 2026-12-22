@@ -14,6 +14,7 @@ import org.hibernate.Query;
 import org.hibernate.Session;
 import org.dandeliondaily.shared.service.ActionThreadService;
 import org.dandeliondaily.shared.service.LinkedMeetingService;
+import org.dandeliondaily.shared.service.SharedActionSiblings;
 import org.openimmunizationsoftware.pt.doa.LinkedMeetingDao;
 import org.openimmunizationsoftware.pt.model.ActionNext;
 import org.openimmunizationsoftware.pt.model.ActionSet;
@@ -142,7 +143,8 @@ public final class McpActionContextSupport {
             map.put("blockedBy", blockedBy);
         }
         List<Integer> blocks = new ArrayList<Integer>();
-        for (ActionNext waiting : BLOCKERS.waitingOn(session, action)) {
+        for (ActionNext waiting : SharedActionSiblings.onePerAction(session, BLOCKERS.waitingOn(session, action),
+                action.getWorkspaceId() == null ? 0 : action.getWorkspaceId().intValue())) {
             if (org.dandeliondaily.shared.service.ActionBlockerService.isOpen(waiting)) {
                 blocks.add(Integer.valueOf(waiting.getActionNextId()));
             }
@@ -198,18 +200,11 @@ public final class McpActionContextSupport {
 
     private static List<Map<String, Object>> resolveSharedProjects(Session session, ActionNext action) {
         List<Map<String, Object>> result = new ArrayList<Map<String, Object>>();
-        ActionSet actionSet = action.getActionSet();
-        if (actionSet == null || actionSet.getActionSetType() != ActionSetType.SHARED) {
-            return result;
-        }
-        Query query = session.createQuery(
-                "from ActionNext an where an.actionSet.actionSetId = :actionSetId and an.actionNextId <> :selfId");
-        query.setInteger("actionSetId", actionSet.getActionSetId());
-        query.setInteger("selfId", action.getActionNextId());
-        @SuppressWarnings("unchecked")
-        List<ActionNext> siblings = query.list();
         Set<Integer> seenProjectIds = new HashSet<Integer>();
-        for (ActionNext sibling : siblings) {
+        for (ActionNext sibling : SharedActionSiblings.resolve(session, action)) {
+            if (sibling.getActionNextId() == action.getActionNextId()) {
+                continue;
+            }
             if (!seenProjectIds.add(Integer.valueOf(sibling.getProjectId()))) {
                 continue;
             }

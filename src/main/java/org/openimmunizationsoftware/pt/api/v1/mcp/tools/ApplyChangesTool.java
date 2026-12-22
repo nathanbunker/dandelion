@@ -74,8 +74,7 @@ public class ApplyChangesTool implements McpTool {
                 + "are rejected while its current entry may be a running timer or if another action change in "
                 + "the batch targets the same action. An action's notes are one plain-text value, stored "
                 + "exactly as sent: notes replaces the whole text (\"\" or null clears it) and addNote appends "
-                + "a line to the end; send one or the other, not both. Notes on a linked-project action are "
-                + "shared by its twin on the other project, so either changes both. linkUrl \"\" or null "
+                + "a line to the end; send one or the other, not both. linkUrl \"\" or null "
                 + "clears the link; timeSlot null clears the part of the day. An update that only sets linkUrl, "
                 + "notes, addNote and/or timeSlot is also allowed on a "
                 + "template-generated instance (it changes only that occurrence, not the template). blockedBy "
@@ -86,7 +85,7 @@ public class ApplyChangesTool implements McpTool {
                 + "can't get a scheduledDate; clear its blockedBy first.\n"
                 + "- split_action: {type, actionNextId, asOf, newActions: [{description, nextActionType?, "
                 + "scheduledDate?, estimateMinutes?, linkUrl?, timeSlot?}, ...]}. Cancels the original and creates the replacements "
-                + "fresh with independent STANDARD action sets, each following the original in its thread; the change audit records the split relationship. "
+                + "fresh as independent actions (shared with the same projects when the original is), each following the original in its thread; the change audit records the split relationship. "
                 + "A personal replacement without timeSlot keeps the original's. Actions that waited on the original "
                 + "wait on all of the replacements instead.\n"
                 + "- remove_action: {type, actionNextId, asOf, reason?}. Always a soft cancel, never a hard "
@@ -100,8 +99,7 @@ public class ApplyChangesTool implements McpTool {
                 + "support\"), never a summary; outcomeNote holds the detail (what happened, decisions, blockers, "
                 + "where it was left, links) and is what the daily and weekly reports draw on; followUp creates "
                 + "the next action in the same project in the same batch, linked to the completed action as the next "
-                + "step of its thread (a linked-project action gets a linked follow-up, one per project; "
-                + "followUpLinkedActionNextIds lists the others), and its notes should say what the next "
+                + "step of its thread (shared with the same projects when the action is), and its notes should say what the next "
                 + "session needs to start without asking. Only add a followUp when it passes this check: "
                 + CloseOutActionTool.NEXT_ACTION_BALANCE + " The action's own notes (written before or during the "
                 + "work) are planning context and are not used in reports, so put outcomes in outcomeNote, not "
@@ -246,18 +244,18 @@ public class ApplyChangesTool implements McpTool {
             + "A blocked action has no scheduled date, so it stays off the dashboard (don't send scheduledDate with "
             + "it); when the LAST action it waits on is completed or cancelled (by any path), it comes back on "
             + "that day. At most " + org.dandeliondaily.shared.service.ActionBlockerService.MAX_BLOCKERS
-            + " blockers; no loops; a linked-project action's twins wait too. An action can't wait on one that "
+            + " blockers; no loops. An action can't wait on one that "
             + "the same batch completes, removes or splits. Reads show \"blockedBy\" (what an action waits on) "
             + "and \"blocks\" (open actions waiting on it).";
 
     /** How linked-project (shared) actions are created; shared by the description and the schema. */
     static final String LINKED_PROJECTS_HINT = "linkedProjectIds makes a linked-project action, as the dashboard's "
             + "\"Private / Shared: ...\" capture does: the action in projectId (a private project in this workspace) "
-            + "plus one copy on each listed shared project, joined by one SHARED action set so notes, completion and "
-            + "follow-ups stay together. Each id must be an open shared project the private project links to "
+            + "also recorded on each listed shared project. It stays one action: every change to it reaches all of those "
+            + "projects while they are linked, so never look for or edit it there. Each id must be an open shared project the private project links to "
             + "(directly, by tag, or through an all-projects link to its shared workspace), and you must be an "
             + "active member of that workspace; get_project_context on the private project lists them under "
-            + "linkedProjects. The result's linkedActions lists the copies. Work vs. personal and the bill code "
+            + "linkedProjects. The result's sharedWithProjects names them. Work vs. personal and the bill code "
             + "come from the private action; Start on it opens the shared project's folder.";
 
     /** How part of the day works for personal actions; shared by the description and the schema. */
@@ -269,8 +267,7 @@ public class ApplyChangesTool implements McpTool {
             + "AFTERNOON, with a warning. Rejected on work (billable) actions.";
 
     private Map<String, Object> timeSlotSchema() {
-        return McpSchema.stringEnum(TIME_SLOT_HINT + " On update_action, null clears it; a "
-                + "linked-project twin on a personal project changes with it.",
+        return McpSchema.stringEnum(TIME_SLOT_HINT + " On update_action, null clears it.",
                 "WAKE", "MORNING", "AFTERNOON", "EVENING");
     }
 

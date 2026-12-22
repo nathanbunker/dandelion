@@ -42,7 +42,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * tomorrow, with the notes as its brief; "No next action" must be chosen), and every other open
  * action on the project, including undated and future ones, each with keep, rewrite, reschedule,
  * cancel or merge. Recurring-template actions are listed by series, read-only;</li>
- * <li>the preview: every row that would change, before and after, including linked twins and
+ * <li>the preview: every row that would change, before and after, including
  * actions this unblocks. Nothing has been written;</li>
  * <li>confirm: everything is applied in one transaction through CloseOutService (the same
  * service MCP close_out_action uses). If any previewed row changed meanwhile, nothing is applied
@@ -458,7 +458,7 @@ public class CloseOutServlet extends ClientServlet {
                 String date = other.getNextActionDate() == null ? "undated"
                         : webUser.toLocalDate(other.getNextActionDate()).toString();
                 String twins = row.twinProjects.isEmpty() ? ""
-                        : "<div class=\"co-twins\">Linked with " + esc(join(row.twinProjects)) + "; changes apply to both</div>";
+                        : "<div class=\"co-twins\">Also on " + esc(join(row.twinProjects)) + "</div>";
                 if (row.generated) {
                     if (series == null || !series.equals(row.seriesTemplateId)) {
                         series = row.seriesTemplateId;
@@ -543,7 +543,7 @@ public class CloseOutServlet extends ClientServlet {
             if (row.actionNextId > 0) {
                 Map<String, Object> ref = new LinkedHashMap<String, Object>();
                 ref.put("actionNextId", Integer.valueOf(row.actionNextId));
-                ref.put("asOf", row.asOf);
+                ref.put("asOf", row.confirmAsOf());
                 confirm.add(ref);
             }
         }

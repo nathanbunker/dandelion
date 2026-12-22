@@ -105,7 +105,8 @@ Requires `src/db/v5.22.sql` (adds `action_next_blocker`; copies over the old sin
   batch), closed or template-root blockers, more than 10 blockers, `scheduledDate` together with blockers,
   `reschedule_action` giving a blocked action a date, blocking a template-generated action, and waiting on an
   action that the same batch completes, removes or splits.
-- A linked-project action's twins wait too.
+- A linked-project action is one action: every change reaches its copies on linked projects, and results never
+  list them (5.41.0).
 - Reads (`search_actions`, `get_planning_context`, `get_project_context`, `list_agent_work`) carry `blockedBy`
   (what the action waits on: id, description, status, scheduledDate) and `blocks` (open actions waiting on it).
   Each is left out when empty.
@@ -122,8 +123,8 @@ Requires `src/db/v5.14.sql` (adds `action_taken.action_note` and `action_next.fo
   `completionDescription` is a short past-tense fragment; `outcomeNote` holds the detail (what happened,
   decisions, blockers, where it was left); `followUp.notes` is the handoff for whoever picks up the next step.
 - The follow-up is created in the completed action's project and follows it in its thread. A linked-project
-  action gets a linked follow-up, one twin per project, each following the step in its own project; the result
-  lists the extra twins in `followUpLinkedActionNextIds`. `split_action` replacements also follow the original.
+  action's follow-up is shared with the same projects; the result gives its one id. `split_action` replacements
+  also follow the original and are shared the same way.
 - Action results (`search_actions`, `get_planning_context`, `get_project_context`) include
   `followsActionNextId` and `history` (up to 3 earlier steps, newest first, with `done`, `outcomeNotes`, `notes`,
   `minutes`) when the action continues an earlier one; `historyContinues` says whether there are more.

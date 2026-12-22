@@ -111,7 +111,7 @@ public class ActionSessionsPersistenceTest {
                 "delete from action_session", "delete from action_launch", "delete from project_folder",
                 "delete from bill_entry", "delete from action_taken", "delete from action_change_log",
                 "delete from action_next_blocker", "delete from action_next", "delete from action_set",
-                "delete from project", "delete from workspace_member", "delete from workspace",
+                "delete from project_patch_link", "delete from project", "delete from workspace_member", "delete from workspace",
                 "delete from web_user", "delete from project_contact", "delete from tracker_keys where key_id = 'as-fixture'");
         exec("insert into project_contact (contact_id, name_last, name_first) values (" + CONTACT_ID + ", 'Fixture', 'AS'),"
                 + " (" + OTHER_CONTACT_ID + ", 'Other', 'AS')");
@@ -981,6 +981,7 @@ public class ActionSessionsPersistenceTest {
                         + topicProjectId + ", 'PRIMARY', " + topicProjectId + ", 'dev', 'as-fixtures/work-hygiene/nigeria', 0)",
                 "insert into action_set (action_set_id, action_set_type, created_by_web_user_id, created_date) values (900001, 'H', "
                         + USER_ID + ", now())");
+        linkAll(PROJECT_ID, topicWorkspaceId);
         final int privateCopy = action(PROJECT_ID, "read the Nigeria email", today(), null, null, null, Integer.valueOf(900001));
         int topicCopy = action(topicProjectId, "read the Nigeria email", today(), null, null, null, Integer.valueOf(900001));
         exec("update action_next set workspace_id = " + topicWorkspaceId + " where action_next_id = " + topicCopy);
@@ -992,6 +993,10 @@ public class ActionSessionsPersistenceTest {
                 + topicWorkspaceId + ", " + USER_ID + ", 'MEMBER', 'ACTIVE', now())");
         assertEquals("as-fixtures/work-hygiene/nigeria", redeemedPath(privateCopy));
         assertEquals(privateCopy, count("select action_next_id from action_launch order by launch_id desc limit 1"));
+
+        // Unlinked: each side stands alone again.
+        exec("delete from project_patch_link");
+        assertEquals("as-fixtures/work-hygiene", redeemedPath(privateCopy));
     }
 
     /** Issues and redeems a terminal launch for the action and returns the folder path it opened. */
@@ -1177,7 +1182,7 @@ public class ActionSessionsPersistenceTest {
         request.confirmRows = new ArrayList<CloseOutService.RowRef>();
         for (CloseOutService.Row row : plan.rows) {
             if (row.actionNextId > 0) {
-                request.confirmRows.add(new CloseOutService.RowRef(row.actionNextId, row.asOf));
+                request.confirmRows.add(new CloseOutService.RowRef(row.actionNextId, row.confirmAsOf()));
             }
         }
     }
@@ -1495,7 +1500,7 @@ public class ActionSessionsPersistenceTest {
     }
 
     @Test
-    public void linkedTwinsArePreviewedAndOnlyPreviewedRowsChange() throws Exception {
+    public void aLinkedActionIsOneRowAndItsCopyMovesWithIt() throws Exception {
         exec("insert into action_set (action_set_id, action_set_type, created_by_web_user_id, created_date) values (900500, 'H', "
                 + USER_ID + ", now())");
         int closed = action(PROJECT_ID, "draft plan", today(), null, null);
@@ -1515,7 +1520,7 @@ public class ActionSessionsPersistenceTest {
         for (CloseOutService.Row row : plan.rows) {
             listed.add(Integer.valueOf(row.actionNextId));
         }
-        assertTrue("twin previewed", listed.contains(Integer.valueOf(twinThere)));
+        assertFalse("copy not listed", listed.contains(Integer.valueOf(twinThere)));
         assertTrue("unblocked previewed", listed.contains(Integer.valueOf(blocked)));
         assertFalse(listed.contains(Integer.valueOf(bystander)));
         String bystanderBefore = string("select concat_ws('|', next_description, next_action_date, next_change_date) "
@@ -1527,6 +1532,216 @@ public class ActionSessionsPersistenceTest {
                 + "from action_next where action_next_id = " + bystander));
         assertEquals(0, count("select count(*) from action_next_blocker where blocked_action_next_id = " + blocked));
         assertEquals(today().toString(), string("select next_action_date from action_next where action_next_id = " + blocked));
+    }
+
+    // ------------------------------------------------------------------ linked actions are one action
+
+    private static final int TOPIC_WORKSPACE_ID = WORKSPACE_ID + 1;
+    private static final int TOPIC_PROJECT_ID = 900013;
+    private static final int TOPIC_PROJECT_2_ID = 900014;
+
+    /** Links a private project to every project of a shared workspace. */
+    private void linkAll(int projectId, int sharedWorkspaceId) throws SQLException {
+        exec("update project set linked_patch_workspace_id = " + sharedWorkspaceId + " where project_id = " + projectId,
+                "insert into project_patch_link (private_project_id, patch_workspace_id, link_type, created_by_web_user_id, "
+                        + "created_date) values (" + projectId + ", " + sharedWorkspaceId + ", 'PATCH_ALL', " + USER_ID
+                        + ", now())");
+    }
+
+    private void topicProjects() throws SQLException {
+        exec("insert into workspace (workspace_id, workspace_name, workspace_type, created_by_web_user_id, workspace_status, created_date)"
+                + " values (" + TOPIC_WORKSPACE_ID + ", '[AS-FIXTURE] topics', 'PATCH', " + USER_ID + ", 'ACTIVE', now())",
+                "insert into workspace_member (workspace_id, web_user_id, member_role, membership_status, created_date) values ("
+                        + TOPIC_WORKSPACE_ID + ", " + USER_ID + ", 'MEMBER', 'ACTIVE', now())",
+                "insert into project (project_id, project_name, web_user_id, workspace_id, bill_code) values ("
+                        + TOPIC_PROJECT_ID + ", '[AS-FIXTURE] Nigeria', " + USER_ID + ", " + TOPIC_WORKSPACE_ID + ", null), ("
+                        + TOPIC_PROJECT_2_ID + ", '[AS-FIXTURE] Canada', " + USER_ID + ", " + TOPIC_WORKSPACE_ID + ", null)");
+        linkAll(PROJECT_ID, TOPIC_WORKSPACE_ID);
+    }
+
+    /** One action on the private project and both topic projects: {private, Nigeria, Canada}. */
+    private int[] linkedAction(int setId, String description) throws SQLException {
+        exec("insert into action_set (action_set_id, action_set_type, created_by_web_user_id, created_date) values ("
+                + setId + ", 'H', " + USER_ID + ", now())");
+        Integer set = Integer.valueOf(setId);
+        int[] ids = { action(PROJECT_ID, description, today(), null, null, null, set),
+                action(TOPIC_PROJECT_ID, description, today(), null, null, null, set),
+                action(TOPIC_PROJECT_2_ID, description, today(), null, null, null, set) };
+        exec("update action_next set workspace_id = " + TOPIC_WORKSPACE_ID + " where action_next_id in (" + ids[1] + ", "
+                + ids[2] + ")");
+        return ids;
+    }
+
+    private long distinct(String column, int... ids) throws SQLException {
+        StringBuilder in = new StringBuilder("0");
+        for (int id : ids) {
+            in.append(", ").append(id);
+        }
+        return count("select count(distinct " + column + ") from action_next where action_next_id in (" + in + ")");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> mcpChange(final String json) {
+        return request(new Work<Map<String, Object>>() {
+            public Map<String, Object> run(Session session, WebUser webUser) {
+                bindSession(session);
+                try {
+                    List<com.fasterxml.jackson.databind.JsonNode> changes = new ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+                    changes.add(new com.fasterxml.jackson.databind.ObjectMapper().readTree(json));
+                    Map<String, Object> response = new org.dandeliondaily.mcp.service.McpApplyChangesService()
+                            .applyChanges(session, WORKSPACE_ID, webUser, "test", changes);
+                    assertEquals(response.toString(), Boolean.TRUE, response.get("applied"));
+                    return ((List<Map<String, Object>>) response.get("results")).get(0);
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                } finally {
+                    bindSession(null);
+                }
+            }
+        });
+    }
+
+    /** The change log writes through the request's bound session, which only the API filter can set. */
+    private static void bindSession(Session session) {
+        try {
+            java.lang.reflect.Method set = org.openimmunizationsoftware.pt.api.common.HibernateRequestContext.class
+                    .getDeclaredMethod("set", Session.class);
+            set.setAccessible(true);
+            set.invoke(null, session);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void closingALinkedActionShowsAndConfirmsOneRowAndClosesEveryCopy() throws Exception {
+        topicProjects();
+        int[] ids = linkedAction(900600, "shared task");
+        int[] survivor = linkedAction(900601, "survivor");
+        int[] absorbed = linkedAction(900602, "absorbed");
+        int[] blocked = linkedAction(900603, "waits");
+        for (int id : blocked) {
+            exec("insert into action_next_blocker (blocked_action_next_id, blocker_action_next_id, created_date) values ("
+                    + id + ", " + ids[0] + ", now())", "update action_next set next_action_date = null where action_next_id = " + id);
+        }
+        // Copies' change times differ normally (order_day touches one); that alone refuses nothing.
+        exec("update action_next set next_change_date = '2026-03-03 10:00:00' where action_next_id = " + ids[1]);
+        CloseOutService.Request request = closeOut(ids[0]);
+        CloseOutService.ChangeSpec merge = change(absorbed[0], "merge");
+        merge.survivorActionNextId = Integer.valueOf(survivor[0]);
+        merge.survivorAsOf = asOf(survivor[0]);
+        merge.combinedDescription = "both";
+        request.changes.add(merge);
+        CloseOutService.Plan plan = preview(request);
+        assertTrue(plan.errors.toString(), plan.isOk());
+        List<Integer> listed = new ArrayList<Integer>();
+        for (CloseOutService.Row row : plan.rows) {
+            listed.add(Integer.valueOf(row.actionNextId));
+            assertFalse(row.role, row.role.contains("link"));
+        }
+        assertEquals(java.util.Arrays.asList(ids[0], absorbed[0], survivor[0], blocked[0], 0), listed);
+        assertEquals(4, ((List<?>) CloseOutJson.planMap(plan).get("confirmRows")).size());
+        assertEquals("the row keeps the action's own asOf", asOf(ids[0]), plan.rows.get(0).asOf);
+
+        // A change to a copy after the preview refuses, naming the action and not the copy.
+        confirm(request, plan);
+        exec("update action_next set next_change_date = '2026-03-03 11:00:00' where action_next_id = " + ids[2]);
+        String before = snapshot();
+        try {
+            apply(request, null);
+            fail("stale copy accepted");
+        } catch (SessionException refused) {
+            assertEquals(409, refused.getStatus());
+            assertTrue(refused.getMessage(), refused.getMessage().contains("#" + ids[0]));
+            assertFalse(refused.getMessage(), refused.getMessage().contains("#" + ids[2]));
+        }
+        assertEquals(before, snapshot());
+
+        confirm(request, preview(request));
+        Map<String, Object> result = apply(request, null);
+        assertEquals(5, ((List<?>) result.get("rows")).size());
+        assertEquals(java.util.Arrays.asList(ids[0], absorbed[0], survivor[0], blocked[0]), result.get("changedActionNextIds"));
+        for (int i = 0; i < 3; i++) {
+            assertEquals("C", string("select next_action_status from action_next where action_next_id = " + ids[i]));
+            assertEquals("X", string("select next_action_status from action_next where action_next_id = " + absorbed[i]));
+            assertEquals("both", string("select next_description from action_next where action_next_id = " + survivor[i]));
+            assertEquals(today().toString(), string("select next_action_date from action_next where action_next_id = " + blocked[i]));
+            assertEquals(1, count("select count(*) from action_next where follows_action_next_id = " + ids[i]));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void mcpChangesReachEveryCopyAndNeverNameThem() throws Exception {
+        topicProjects();
+        int[] ids = linkedAction(900600, "shared task");
+        mcpChange("{\"type\":\"update_action\",\"actionNextId\":" + ids[0] + ",\"asOf\":\"" + asOf(ids[0])
+                + "\",\"description\":\"reworded\",\"nextActionType\":\"MIGHT\",\"estimateMinutes\":25,"
+                + "\"linkUrl\":\"https://example.org/x\",\"performedBy\":\"claude-code\"}");
+        assertEquals("reworded", string("select next_description from action_next where action_next_id = " + ids[2]));
+        assertEquals(1, distinct("concat_ws('|', next_description, next_action_type, next_time_estimate, link_url, "
+                + "performed_by_agent)", ids));
+        mcpChange("{\"type\":\"reschedule_action\",\"actionNextId\":" + ids[0] + ",\"asOf\":\"" + asOf(ids[0])
+                + "\",\"scheduledDate\":\"" + today().plusDays(4) + "\",\"deadlineDate\":\"" + today().plusDays(9) + "\"}");
+        assertEquals(today().plusDays(4).toString(), string("select next_action_date from action_next where action_next_id = " + ids[1]));
+        assertEquals(1, distinct("concat_ws('|', next_action_date, next_deadline_date, next_change_date)", ids));
+
+        Map<String, Object> split = mcpChange("{\"type\":\"split_action\",\"actionNextId\":" + ids[0] + ",\"asOf\":\""
+                + asOf(ids[0]) + "\",\"newActions\":[{\"description\":\"part one\"},{\"description\":\"part two\"}]}");
+        List<Integer> parts = (List<Integer>) split.get("createdActionNextIds");
+        assertEquals(2, parts.size());
+        assertEquals(3, count("select count(*) from action_next where next_action_status = 'X'"));
+        for (Integer part : parts) {
+            assertEquals(PROJECT_ID, count("select project_id from action_next where action_next_id = " + part));
+            assertEquals(3, count("select count(distinct project_id) from action_next where action_set_id = "
+                    + "(select action_set_id from (select * from action_next) a where a.action_next_id = " + part + ")"));
+        }
+        for (int id : ids) {
+            assertEquals(2, count("select count(*) from action_next where follows_action_next_id = " + id));
+        }
+
+        int first = parts.get(0).intValue();
+        Map<String, Object> done = mcpChange("{\"type\":\"complete_action\",\"actionNextId\":" + first + ",\"asOf\":\""
+                + asOf(first) + "\",\"followUp\":{\"description\":\"next bit\"}}");
+        assertFalse(done.toString(), done.toString().contains("inked"));
+        assertEquals(3, count("select count(*) from action_next where next_description = 'next bit'"));
+        assertEquals(3, count("select count(*) from action_next where next_description = 'part one' and next_action_status = 'C'"));
+
+        int second = parts.get(1).intValue();
+        mcpChange("{\"type\":\"remove_action\",\"actionNextId\":" + second + ",\"asOf\":\"" + asOf(second) + "\"}");
+        assertEquals(3, count("select count(*) from action_next where next_description = 'part two' and next_action_status = 'X'"));
+
+        Map<String, Object> shared = mcpChange("{\"type\":\"create_action\",\"projectId\":" + PROJECT_ID
+                + ",\"description\":\"tell them\",\"linkedProjectIds\":[" + TOPIC_PROJECT_ID + "]}");
+        assertNull(shared.get("linkedActions"));
+        Map<String, Object> project = ((List<Map<String, Object>>) shared.get("sharedWithProjects")).get(0);
+        assertEquals(Integer.valueOf(TOPIC_PROJECT_ID), project.get("projectId"));
+        assertNull(project.get("actionNextId"));
+    }
+
+    @Test
+    public void unlinkedProjectsKeepTheirOwnCopies() throws Exception {
+        topicProjects();
+        int[] ids = linkedAction(900600, "shared task");
+        // Narrow the link to Nigeria: Canada's copy is on its own.
+        exec("update project_patch_link set link_type = 'DIRECT_PROJECT', linked_patch_project_id = " + TOPIC_PROJECT_ID);
+        String canada = string("select concat_ws('|', next_action_date, next_change_date, next_action_status) from action_next "
+                + "where action_next_id = " + ids[2]);
+        mcpChange("{\"type\":\"reschedule_action\",\"actionNextId\":" + ids[0] + ",\"asOf\":\"" + asOf(ids[0])
+                + "\",\"scheduledDate\":\"" + today().plusDays(4) + "\"}");
+        assertEquals(today().plusDays(4).toString(), string("select next_action_date from action_next where action_next_id = " + ids[1]));
+
+        // No link at all: closing the private action leaves both.
+        exec("delete from project_patch_link");
+        CloseOutService.Request request = closeOut(ids[0]);
+        confirm(request, preview(request));
+        apply(request, null);
+        assertEquals("C", string("select next_action_status from action_next where action_next_id = " + ids[0]));
+        assertEquals("R", string("select next_action_status from action_next where action_next_id = " + ids[1]));
+        assertEquals(canada, string("select concat_ws('|', next_action_date, next_change_date, next_action_status) from "
+                + "action_next where action_next_id = " + ids[2]));
+        assertEquals(1, count("select count(*) from action_next where follows_action_next_id is not null"));
     }
 
     @Test

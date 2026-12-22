@@ -55,7 +55,7 @@ public class CloseOutActionTool implements McpTool {
                 + "{op: rewrite, description} | {op: reschedule, scheduledDate} | {op: cancel, reason?} | "
                 + "{op: merge, survivorActionNextId, survivorAsOf, combinedDescription}. Each change needs that "
                 + "action's asOf. mode=preview (default) writes nothing and returns every affected row before/after, "
-                + "including linked twins and actions this unblocks, plus confirmRows. Each before/after shows "
+                + "including actions this unblocks, plus confirmRows (send them back unchanged). Each before/after shows "
                 + "nextActionType and dashboardBucket (null once closed); a new action with no type shows WILL "
                 + "with nextActionTypeDefaulted: true. Show it to the person; after "
                 + "they confirm, call again with mode=apply and the same fields plus confirmRows. Apply is one "

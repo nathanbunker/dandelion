@@ -20,6 +20,23 @@ I-11 (build items 11 and 12) was deployed and verified on 2026-10-01; see Resolv
 
 ## Recommended Changes for the Next Build
 
+### Linked actions are one action in 5.41.0 (2026-12-22)
+
+**Rule: the copies of a linked-project action are an internal detail.** Every write reaches all of them while
+the projects are linked, and no result lists them. Agents never look for, confirm or edit a copy.
+
+Found 2026-12-09 closing out 799344: the preview showed a second row for the copy and `confirmRows` needed it.
+Building the fix showed that `update_action`, `reschedule_action`, `split_action` and `remove_action` wrote only
+one copy, so copies had drifted. Now a close-out shows one row per action, with one `confirmRows` entry whose
+`asOf` is the newest change to any copy (a copy edited after the preview still refuses the apply); all
+`apply_changes` writes reach every copy; `followUpLinkedActionNextIds` is gone and `linkedActions` became
+`sharedWithProjects` (projects, no action ids). `SharedActionSiblings` is the one place that finds copies, and it
+stops at projects that are no longer linked: each side then keeps its own. Design:
+`docs/plans/Linked Actions as One in MCP.md`.
+
+Still to do: web and phone paths that write one copy (dashboard reschedule, Plan Ahead, phone and mobile moves
+and edits), and the copies that drifted before this release.
+
 ### Moved count in 5.36.0 (2026-12-18; deployed to production 2026-12-18 with v5.23)
 
 Since 5.34.0 the guidance said not to move an action that had already been moved twice, but agents
@@ -457,7 +474,8 @@ Bridge / Nigeria action (798617 private / 798618 Nigeria).
   "Private / Shared: ..." capture does. `update_action` takes `addLinkedProjectIds` to share an
   existing open action. Each id must be an open shared project the private project reaches
   through a DIRECT_PROJECT, PATCH_TAG or PATCH_ALL link, and the user must be an active member
-  of that shared workspace. The result's `linkedActions` lists the copies.
+  of that shared workspace. The result's `linkedActions` lists the copies
+  (since 5.41.0: `sharedWithProjects`, projects only).
 - `get_project_context` on a private project returns `linkedProjects` (each link and the shared
   projects it resolves to now, with external ids and primary folder); on a shared project it
   returns `linkedPrivateProjects`.

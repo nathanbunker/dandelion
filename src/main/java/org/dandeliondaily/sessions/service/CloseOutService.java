@@ -35,7 +35,8 @@ import org.openimmunizationsoftware.pt.model.WebUser;
  * the /close-out session command.
  *
  * <p>{@link #preview} writes nothing: it lists every row the close-out would change, before and
- * after, including linked twins and actions this close-out unblocks. {@link #apply} rebuilds the
+ * after, and the actions this close-out unblocks. A linked-project action is one row; its copies on
+ * the other projects are written with it and checked for changes here, never listed. {@link #apply} rebuilds the
  * same plan, refuses if any previewed row changed since (naming it) or the set of rows differs,
  * and then applies everything in the caller's single transaction; any failure rolls all of it
  * back. Template roots are never touched; generated instances are read-only here ("edit via
@@ -138,6 +139,8 @@ public class CloseOutService {
         public String role;
         public String projectName;
         public String asOf;
+        /** What confirmRows carries: the newest change to any copy of a linked action; null means asOf. */
+        public String confirmAsOf;
         public String beforeDescription;
         public String beforeDate;
         public String beforeStatus;
@@ -158,6 +161,10 @@ public class CloseOutService {
         public String afterAttentionMode;
         /** Completion and outcome (completed row) or the brief (new next action). */
         public String detail;
+
+        public String confirmAsOf() {
+            return confirmAsOf == null ? asOf : confirmAsOf;
+        }
     }
 
     public static class Plan {
@@ -307,19 +314,16 @@ public class CloseOutService {
             }
         }
 
-        // Rows: the closed action and its twins.
+        // One row per action; touched holds every copy it writes.
         Set<Integer> touched = new HashSet<Integer>();
-        for (ActionNext twin : SharedActionSiblings.resolve(session, closed)) {
-            touched.add(Integer.valueOf(twin.getActionNextId()));
-            Row row = row(session, webUser, twin, twin == closed || twin.getActionNextId() == closed.getActionNextId()
-                    ? "completed" : "completed (linked twin)");
-            row.afterStatus = ProjectNextActionStatus.COMPLETED.getId();
-            row.afterBucket = null;
-            row.detail = "Completion: " + (request.completionDescription == null ? "" : request.completionDescription.trim())
-                    + (request.outcomeNote == null || request.outcomeNote.trim().length() == 0 ? ""
-                            : "\nOutcome: " + request.outcomeNote.trim());
-            plan.rows.add(row);
-        }
+        touch(touched, SharedActionSiblings.resolve(session, closed));
+        Row closedRow = row(session, webUser, closed, "completed");
+        closedRow.afterStatus = ProjectNextActionStatus.COMPLETED.getId();
+        closedRow.afterBucket = null;
+        closedRow.detail = "Completion: " + (request.completionDescription == null ? "" : request.completionDescription.trim())
+                + (request.outcomeNote == null || request.outcomeNote.trim().length() == 0 ? ""
+                        : "\nOutcome: " + request.outcomeNote.trim());
+        plan.rows.add(closedRow);
 
         List<ChangeSpec> changes = request.changes == null ? new ArrayList<ChangeSpec>() : request.changes;
         if (changes.size() > MAX_CHANGES) {
@@ -341,48 +345,38 @@ public class CloseOutService {
                 continue;
             }
             String op = change.op == null ? "" : change.op;
-            String roleNote = "";
             List<ActionNext> twins = SharedActionSiblings.resolve(session, action);
-            if (twins.size() > 1) {
-                roleNote = " (linked)";
-            }
-            for (ActionNext twin : twins) {
-                touched.add(Integer.valueOf(twin.getActionNextId()));
-                Row row = row(session, webUser, twin, op + (twin.getActionNextId() == action.getActionNextId()
-                        ? roleNote : " (linked twin)"));
-                if (OP_REWRITE.equals(op)) {
-                    if (change.description == null || change.description.trim().length() == 0) {
-                        plan.errors.add("Rewrite of #" + action.getActionNextId() + " needs the new text.");
-                    } else {
-                        row.afterDescription = change.description.trim();
-                        if (twin.getActionNextId() == action.getActionNextId()) {
-                            plan.warnings.addAll(ActionDescriptionGuide.warnings("Rewrite of #"
-                                    + action.getActionNextId(), row.afterDescription, row.projectName));
-                        }
-                    }
-                } else if (OP_RESCHEDULE.equals(op)) {
-                    if (change.scheduledDate == null) {
-                        plan.errors.add("Reschedule of #" + action.getActionNextId() + " needs a date.");
-                    } else if (change.scheduledDate.isBefore(today)) {
-                        plan.errors.add("#" + action.getActionNextId() + " can't be moved into the past.");
-                    } else {
-                        row.afterDate = change.scheduledDate.toString();
-                        row.afterBucket = bucket(webUser, twin, twin.isBillable(), twin.getNextActionType(),
-                                change.scheduledDate);
-                    }
-                } else if (OP_CANCEL.equals(op)) {
-                    row.afterStatus = ProjectNextActionStatus.CANCELLED.getId();
-                    row.afterBucket = null;
-                } else if (OP_MERGE.equals(op)) {
-                    row.afterStatus = ProjectNextActionStatus.CANCELLED.getId();
-                    row.afterBucket = null;
-                    row.role = "merged into #" + change.survivorActionNextId
-                            + (twin.getActionNextId() == action.getActionNextId() ? "" : " (linked twin)");
+            touch(touched, twins);
+            Row row = row(session, webUser, action, op);
+            if (OP_REWRITE.equals(op)) {
+                if (change.description == null || change.description.trim().length() == 0) {
+                    plan.errors.add("Rewrite of #" + action.getActionNextId() + " needs the new text.");
                 } else {
-                    plan.errors.add("Unknown change \"" + op + "\" for #" + action.getActionNextId() + ".");
+                    row.afterDescription = change.description.trim();
+                    plan.warnings.addAll(ActionDescriptionGuide.warnings("Rewrite of #"
+                            + action.getActionNextId(), row.afterDescription, row.projectName));
                 }
-                plan.rows.add(row);
+            } else if (OP_RESCHEDULE.equals(op)) {
+                if (change.scheduledDate == null) {
+                    plan.errors.add("Reschedule of #" + action.getActionNextId() + " needs a date.");
+                } else if (change.scheduledDate.isBefore(today)) {
+                    plan.errors.add("#" + action.getActionNextId() + " can't be moved into the past.");
+                } else {
+                    row.afterDate = change.scheduledDate.toString();
+                    row.afterBucket = bucket(webUser, action, action.isBillable(), action.getNextActionType(),
+                            change.scheduledDate);
+                }
+            } else if (OP_CANCEL.equals(op)) {
+                row.afterStatus = ProjectNextActionStatus.CANCELLED.getId();
+                row.afterBucket = null;
+            } else if (OP_MERGE.equals(op)) {
+                row.afterStatus = ProjectNextActionStatus.CANCELLED.getId();
+                row.afterBucket = null;
+                row.role = "merged into #" + change.survivorActionNextId;
+            } else {
+                plan.errors.add("Unknown change \"" + op + "\" for #" + action.getActionNextId() + ".");
             }
+            plan.rows.add(row);
             if (OP_CANCEL.equals(op) || OP_MERGE.equals(op)) {
                 blockerSources.addAll(twins);
             }
@@ -406,18 +400,14 @@ public class CloseOutService {
                             + " in one step: give one combined text.");
                     continue;
                 }
-                for (ActionNext twin : SharedActionSiblings.resolve(session, survivor)) {
-                    touched.add(Integer.valueOf(twin.getActionNextId()));
-                    Row row = row(session, webUser, twin, "merge survivor"
-                            + (twin.getActionNextId() == survivor.getActionNextId() ? "" : " (linked twin)"));
-                    row.afterDescription = combined(change, survivor);
-                    if (twin.getActionNextId() == survivor.getActionNextId()
-                            && change.combinedDescription != null) {
-                        plan.warnings.addAll(ActionDescriptionGuide.warnings("Merged text for #"
-                                + survivor.getActionNextId(), row.afterDescription, row.projectName));
-                    }
-                    plan.rows.add(row);
+                touch(touched, SharedActionSiblings.resolve(session, survivor));
+                Row survivorRow = row(session, webUser, survivor, "merge survivor");
+                survivorRow.afterDescription = combined(change, survivor);
+                if (change.combinedDescription != null) {
+                    plan.warnings.addAll(ActionDescriptionGuide.warnings("Merged text for #"
+                            + survivor.getActionNextId(), survivorRow.afterDescription, survivorRow.projectName));
                 }
+                plan.rows.add(survivorRow);
             }
         }
         for (Integer survivorId : survivorIds) {
@@ -427,14 +417,15 @@ public class CloseOutService {
         }
 
         // Actions this close-out unblocks: everything they wait on is completed or cancelled here.
-        for (ActionNext blocked : new org.dandeliondaily.shared.service.ActionBlockerService()
-                .wouldUnblock(session, blockerSources)) {
+        for (ActionNext blocked : SharedActionSiblings.onePerAction(session,
+                new org.dandeliondaily.shared.service.ActionBlockerService().wouldUnblock(session, blockerSources),
+                workspaceId)) {
             if (touched.contains(Integer.valueOf(blocked.getActionNextId()))) {
                 plan.errors.add("#" + blocked.getActionNextId()
                         + " waits on an action closed here and is also changed; change it afterwards.");
                 continue;
             }
-            touched.add(Integer.valueOf(blocked.getActionNextId()));
+            touch(touched, SharedActionSiblings.resolve(session, blocked));
             Row row = row(session, webUser, blocked, "unblocked");
             row.afterDate = today.toString();
             row.afterBucket = bucket(webUser, blocked, blocked.isBillable(), blocked.getNextActionType(), today);
@@ -469,6 +460,12 @@ public class CloseOutService {
             plan.rows.add(row);
         }
         return plan;
+    }
+
+    private static void touch(Set<Integer> touched, List<ActionNext> copies) {
+        for (ActionNext copy : copies) {
+            touched.add(Integer.valueOf(copy.getActionNextId()));
+        }
     }
 
     /** The merge's combined text; blank keeps the survivor's own text. */
@@ -513,6 +510,7 @@ public class CloseOutService {
         Project project = SessionAccess.project(session, action);
         row.projectName = project == null ? "" : project.getProjectName();
         row.asOf = asOf(action);
+        row.confirmAsOf = McpActionContextSupport.toIso(SharedActionSiblings.newestChange(session, action));
         row.beforeDescription = action.getNextDescription();
         row.beforeDate = action.getNextActionDate() == null ? null : webUser.toLocalDate(action.getNextActionDate()).toString();
         row.beforeStatus = action.getNextActionStatusString();
@@ -647,7 +645,7 @@ public class CloseOutService {
                         }
                     }, successor.notes);
             successorIds.add(Integer.valueOf(created.get(0).getActionNextId()));
-            createdRows.addAll(created);
+            createdRows.add(created.get(0));
             if (effortDone != null && successorIndex == plan.effortStepSuccessor) {
                 effortCloseOut.linkNextAction(session, effortDone, created.get(0), now);
             }
@@ -670,7 +668,7 @@ public class CloseOutService {
             }
         }
         result.put("changedActionNextIds", changed);
-        result.put("rows", appliedRows(session, webUser, plan, createdRows, successorIds));
+        result.put("rows", appliedRows(session, webUser, plan, createdRows));
         if (effortDone != null) {
             Map<String, Object> effort = new LinkedHashMap<String, Object>();
             effort.put("effortId", Integer.valueOf(effortDone.effort.getEffortId()));
@@ -798,11 +796,11 @@ public class CloseOutService {
 
     /**
      * The after-state of every row the close-out wrote, read back from the database: the closed
-     * action and its twins, each changed row, then each new next action (its linked twins too).
+     * action, each changed row, then each new next action.
      * Same fields as the preview's "after", plus the new asOf for follow-up changes.
      */
     private List<Map<String, Object>> appliedRows(Session session, WebUser webUser, Plan plan,
-            List<ActionNext> createdRows, List<Integer> successorIds) {
+            List<ActionNext> createdRows) {
         session.flush();
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         Set<Integer> seen = new HashSet<Integer>();
@@ -818,8 +816,7 @@ public class CloseOutService {
         for (ActionNext action : createdRows) {
             if (seen.add(Integer.valueOf(action.getActionNextId()))) {
                 session.refresh(action);
-                rows.add(appliedRow(webUser, action, successorIds.contains(Integer.valueOf(action.getActionNextId()))
-                        ? "new next action" : "new next action (linked twin)"));
+                rows.add(appliedRow(webUser, action, "new next action"));
             }
         }
         return rows;
@@ -863,7 +860,7 @@ public class CloseOutService {
             if (!confirmed.containsKey(Integer.valueOf(row.actionNextId))) {
                 problems.add("#" + row.actionNextId + " \"" + row.beforeDescription
                         + "\" would also change now but wasn't in the preview.");
-            } else if (asOf == null || !asOf.equals(row.asOf)) {
+            } else if (asOf == null || !asOf.equals(row.confirmAsOf())) {
                 problems.add("#" + row.actionNextId + " \"" + row.beforeDescription + "\" changed since the preview.");
             }
         }

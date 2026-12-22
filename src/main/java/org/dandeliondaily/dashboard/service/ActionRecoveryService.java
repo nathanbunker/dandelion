@@ -139,17 +139,6 @@ public class ActionRecoveryService {
     }
 
     private List<ActionNext> resolveSharedActionSiblings(Session dataSession, ActionNext selectedAction) {
-        List<ActionNext> singleAction = new ArrayList<ActionNext>();
-        singleAction.add(selectedAction);
-        if (selectedAction.getActionSet() == null
-                || selectedAction.getActionSet().getActionSetType() != ActionSetType.SHARED) {
-            return singleAction;
-        }
-        Query siblingQuery = dataSession.createQuery(
-                "from ActionNext an where an.actionSet.actionSetId = :actionSetId order by an.actionNextId");
-        siblingQuery.setParameter("actionSetId", selectedAction.getActionSet().getActionSetId());
-        @SuppressWarnings("unchecked")
-        List<ActionNext> siblings = siblingQuery.list();
-        return siblings == null || siblings.isEmpty() ? singleAction : siblings;
+        return org.dandeliondaily.shared.service.SharedActionSiblings.resolve(dataSession, selectedAction);
     }
 }

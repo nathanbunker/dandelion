@@ -698,10 +698,12 @@ public class McpApplyChangesService {
                 return;
             }
             pc.actionType = type;
-            String meetingError = LinkedMeetingService.actionTypeError(session, pc.action, type);
-            if (meetingError != null) {
-                pc.error = meetingError;
-                return;
+            for (ActionNext copy : SharedActionSiblings.resolve(session, pc.action)) {
+                String meetingError = LinkedMeetingService.actionTypeError(session, copy, type);
+                if (meetingError != null) {
+                    pc.error = meetingError;
+                    return;
+                }
             }
         }
         if (item.has("estimateMinutes")) {
@@ -780,8 +782,7 @@ public class McpApplyChangesService {
             for (ActionNext sibling : SharedActionSiblings.resolve(session, pc.action)) {
                 for (Project target : pc.addLinkedProjects) {
                     if (sibling.getProjectId() == target.getProjectId()) {
-                        pc.warnings.add("Already shared with " + target.getProjectName() + " (action #"
-                                + sibling.getActionNextId() + "); no new copy.");
+                        pc.warnings.add("Already shared with " + target.getProjectName() + ".");
                     }
                 }
             }
@@ -1195,7 +1196,7 @@ public class McpApplyChangesService {
                             return buildCreatedAction(builderSession, builderUser, spec, project);
                         }
                     }, pc.newNotes);
-            resultItem.put("linkedActions", describeLinkedCopies(pc.linkedCopies));
+            resultItem.put("sharedWithProjects", describeSharedProjects(pc.linkedCopies));
         }
         if (pc.hasBlockedBy && !(pc.blockers.isEmpty() && pc.blockerRefs.isEmpty())) {
             List<ActionNext> blockers = resolvedBlockers(pc);
@@ -1204,11 +1205,11 @@ public class McpApplyChangesService {
         }
     }
 
-    private static List<Map<String, Object>> describeLinkedCopies(List<ActionNext> copies) {
+    /** The projects an action was just shared with; never the copies' own ids, which agents don't use. */
+    private static List<Map<String, Object>> describeSharedProjects(List<ActionNext> copies) {
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
         for (ActionNext copy : copies) {
             Map<String, Object> item = new LinkedHashMap<String, Object>();
-            item.put("actionNextId", Integer.valueOf(copy.getActionNextId()));
             item.put("projectId", Integer.valueOf(copy.getProjectId()));
             item.put("projectName", copy.getProject() == null ? null : copy.getProject().getProjectName());
             list.add(item);
@@ -1252,28 +1253,31 @@ public class McpApplyChangesService {
     private void applyUpdate(Session session, WebUser webUser, PreparedChange pc,
             Map<String, Object> resultItem) {
         ActionNext action = pc.action;
-        if (pc.hasDescription) {
-            action.setNextDescription(pc.description);
-        }
-        if (pc.hasActionType) {
-            action.setNextActionType(pc.actionType);
-        }
-        if (pc.hasEstimate) {
-            action.setNextTimeEstimate(pc.estimateMinutes);
-        }
-        if (pc.hasLinkUrl) {
-            action.setLinkUrl(pc.linkUrl);
-        }
-        if (pc.hasPerformedBy) {
-            action.setPerformedByAgent(pc.performedBy);
-        }
-        if (pc.hasAttentionMode) {
-            // One action across linked projects: every twin gets the same mode.
-            for (ActionNext sibling : SharedActionSiblings.resolve(session, action)) {
-                sibling.setAttentionMode(pc.attentionMode);
-                if (sibling.getActionNextId() != action.getActionNextId()) {
-                    sibling.setNextChangeDate(McpActionContextSupport.truncatedNow());
-                    session.update(sibling);
+        // One action across linked projects: every copy gets the same values.
+        if (pc.hasDescription || pc.hasActionType || pc.hasEstimate || pc.hasLinkUrl || pc.hasPerformedBy
+                || pc.hasAttentionMode) {
+            for (ActionNext copy : SharedActionSiblings.resolve(session, action)) {
+                if (pc.hasDescription) {
+                    copy.setNextDescription(pc.description);
+                }
+                if (pc.hasActionType) {
+                    copy.setNextActionType(pc.actionType);
+                }
+                if (pc.hasEstimate) {
+                    copy.setNextTimeEstimate(pc.estimateMinutes);
+                }
+                if (pc.hasLinkUrl) {
+                    copy.setLinkUrl(pc.linkUrl);
+                }
+                if (pc.hasPerformedBy) {
+                    copy.setPerformedByAgent(pc.performedBy);
+                }
+                if (pc.hasAttentionMode) {
+                    copy.setAttentionMode(pc.attentionMode);
+                }
+                if (copy.getActionNextId() != action.getActionNextId()) {
+                    copy.setNextChangeDate(McpActionContextSupport.truncatedNow());
+                    session.update(copy);
                 }
             }
         }
@@ -1322,72 +1326,121 @@ public class McpApplyChangesService {
             // After the other fields, so each copy starts from the updated action and its notes.
             pc.linkedCopies = linkedProjectShareService.share(session, webUser, action, pc.addLinkedProjects,
                     linkedProjectShareService.copyOf(session, webUser, action), actionNotesService.read(action));
-            resultItem.put("linkedActions", describeLinkedCopies(pc.linkedCopies));
+            resultItem.put("sharedWithProjects", describeSharedProjects(pc.linkedCopies));
         }
     }
 
     private void applyReschedule(Session session, PreparedChange pc) {
-        ActionNext action = pc.action;
-        if (pc.hasScheduledDate) {
-            action.setNextActionDate(pc.scheduledDateValue);
+        Date now = McpActionContextSupport.truncatedNow();
+        for (ActionNext copy : SharedActionSiblings.resolve(session, pc.action)) {
+            if (pc.hasScheduledDate) {
+                copy.setNextActionDate(pc.scheduledDateValue);
+            }
+            if (pc.hasDeadlineDate) {
+                copy.setNextDeadlineDate(pc.deadlineDateValue);
+            }
+            if (pc.hasTargetDate) {
+                copy.setNextTargetDate(pc.targetDateValue);
+            }
+            copy.setNextChangeDate(now);
+            session.update(copy);
         }
-        if (pc.hasDeadlineDate) {
-            action.setNextDeadlineDate(pc.deadlineDateValue);
-        }
-        if (pc.hasTargetDate) {
-            action.setNextTargetDate(pc.targetDateValue);
-        }
-        action.setNextChangeDate(McpActionContextSupport.truncatedNow());
-        session.update(action);
     }
 
     private void applySplit(Session session, WebUser webUser, PreparedChange pc,
             Map<String, Object> resultItem) {
         ActionNext original = pc.action;
-        original.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
-        original.setNextChangeDate(McpActionContextSupport.truncatedNow());
-        session.update(original);
-
-        List<Integer> createdIds = new ArrayList<Integer>();
-        List<ActionNext> createdActions = new ArrayList<ActionNext>();
-        for (NewActionSpec spec : pc.newActions) {
-            ActionNext action = new ActionNext();
-            action.setProject(pc.project);
-            action.setProjectId(pc.project.getProjectId());
-            action.setWorkspaceId(pc.project.getWorkspaceId());
-            action.setContact(webUser.getProjectContact());
-            action.setContactId(webUser.getContactId());
-            action.setNextActionType(spec.actionType);
-            action.setNextDescription(spec.description);
-            action.setNextSummary(spec.description);
-            action.setNextTimeEstimate(spec.estimateMinutes);
-            action.setNextActionStatus(ProjectNextActionStatus.READY);
-            action.setNextActionDate(spec.scheduledDate);
-            action.setLinkUrl(spec.linkUrl);
-            action.setNextChangeDate(McpActionContextSupport.truncatedNow());
-            action.setPriorityLevel(ProjectNextActionType.defaultPriority(spec.actionType));
-            action.setBillable(ProjectActionDao.isBillable(session, pc.project));
-            action.setTimeSlot(spec.timeSlot);
-            action.setActionSet(new ActionSetDao(session).createActionSet(webUser, ActionSetType.STANDARD));
-            action.setFollowsActionNextId(Integer.valueOf(original.getActionNextId()));
-            org.openimmunizationsoftware.pt.model.ActionAttentionMode.inherit(action, original);
-            session.save(action);
-            createdIds.add(Integer.valueOf(action.getActionNextId()));
-            createdActions.add(action);
+        Date now = McpActionContextSupport.truncatedNow();
+        List<ActionNext> copies = openCopies(session, original);
+        boolean linked = copies.size() > 1;
+        for (ActionNext copy : copies) {
+            copy.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
+            copy.setNextChangeDate(now);
+            session.update(copy);
         }
+
+        // Each replacement is shared with the same projects, following the original there, as a follow-up is.
+        Map<Integer, List<ActionNext>> replacements = new LinkedHashMap<Integer, List<ActionNext>>();
+        for (ActionNext copy : copies) {
+            replacements.put(Integer.valueOf(copy.getActionNextId()), new ArrayList<ActionNext>());
+        }
+        pc.linkedCopies = new ArrayList<ActionNext>();
+        for (NewActionSpec spec : pc.newActions) {
+            ActionSet actionSet = new ActionSetDao(session).createActionSet(webUser,
+                    linked ? ActionSetType.SHARED : ActionSetType.STANDARD);
+            for (ActionNext copy : copies) {
+                boolean own = copy.getActionNextId() == original.getActionNextId();
+                Project project = own ? pc.project
+                        : (Project) session.get(Project.class, Integer.valueOf(copy.getProjectId()));
+                ActionNext action = buildSplitAction(session, webUser, project, spec, copy, now);
+                action.setActionSet(actionSet);
+                session.save(action);
+                replacements.get(Integer.valueOf(copy.getActionNextId())).add(action);
+                if (!own) {
+                    pc.linkedCopies.add(action);
+                }
+            }
+        }
+        List<ActionNext> createdActions = replacements.get(Integer.valueOf(original.getActionNextId()));
+        List<Integer> createdIds = idsOf(createdActions);
         pc.createdActions = createdActions;
         // What waited on the original now waits on all of its replacements.
-        blockerService.transfer(session, original, createdActions, McpActionContextSupport.truncatedNow());
+        for (ActionNext copy : copies) {
+            blockerService.transfer(session, copy, replacements.get(Integer.valueOf(copy.getActionNextId())), now);
+        }
         resultItem.put("cancelledActionNextId", Integer.valueOf(original.getActionNextId()));
         resultItem.put("createdActionNextIds", createdIds);
     }
 
+    /** The action and its copies that are still open; a copy closed earlier keeps how it was closed. */
+    private static List<ActionNext> openCopies(Session session, ActionNext action) {
+        List<ActionNext> open = new ArrayList<ActionNext>();
+        for (ActionNext copy : SharedActionSiblings.resolve(session, action)) {
+            if (copy.getActionNextId() == action.getActionNextId() || ActionBlockerService.isOpen(copy)) {
+                open.add(copy);
+            }
+        }
+        return open;
+    }
+
+    /** One new, unsaved replacement for {@code source}, on its project; the caller sets the action set. */
+    private ActionNext buildSplitAction(Session session, WebUser webUser, Project project, NewActionSpec spec,
+            ActionNext source, Date now) {
+        ActionNext action = new ActionNext();
+        action.setProject(project);
+        action.setProjectId(project.getProjectId());
+        action.setWorkspaceId(project.getWorkspaceId());
+        action.setContact(webUser.getProjectContact());
+        action.setContactId(webUser.getContactId());
+        action.setNextActionType(spec.actionType);
+        action.setNextDescription(spec.description);
+        action.setNextSummary(spec.description);
+        action.setNextTimeEstimate(spec.estimateMinutes);
+        action.setNextActionStatus(ProjectNextActionStatus.READY);
+        action.setNextActionDate(spec.scheduledDate);
+        action.setLinkUrl(spec.linkUrl);
+        action.setNextChangeDate(now);
+        action.setPriorityLevel(ProjectNextActionType.defaultPriority(spec.actionType));
+        boolean billable = ProjectActionDao.isBillable(session, project);
+        action.setBillable(billable);
+        action.setTimeSlot(billable ? null : spec.timeSlot);
+        action.setFollowsActionNextId(Integer.valueOf(source.getActionNextId()));
+        org.openimmunizationsoftware.pt.model.ActionAttentionMode.inherit(action, source);
+        return action;
+    }
+
     private void applyRemove(Session session, WebUser webUser, PreparedChange pc) {
-        pc.action.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
-        pc.action.setNextChangeDate(McpActionContextSupport.truncatedNow());
-        session.update(pc.action);
+        Date now = McpActionContextSupport.truncatedNow();
+        List<ActionNext> copies = openCopies(session, pc.action);
+        for (ActionNext copy : copies) {
+            copy.setNextActionStatus(ProjectNextActionStatus.CANCELLED);
+            copy.setNextChangeDate(now);
+            session.update(copy);
+        }
         // Cancelling something other actions wait on lets them go ahead, as completing it does.
-        blockerService.actionClosed(session, webUser, pc.action);
+        for (ActionNext copy : copies) {
+            blockerService.actionClosed(session, webUser, copy);
+        }
     }
 
     /**
@@ -1465,13 +1518,6 @@ public class McpApplyChangesService {
             pc.followUpTwins = created.subList(1, created.size());
             resultItem.put("followUpActionNextId", Integer.valueOf(pc.followUp.action.getActionNextId()));
             resultItem.put("followUpAsOf", McpActionContextSupport.toIso(pc.followUp.action.getNextChangeDate()));
-            if (!pc.followUpTwins.isEmpty()) {
-                List<Integer> twinIds = new ArrayList<Integer>();
-                for (ActionNext twin : pc.followUpTwins) {
-                    twinIds.add(Integer.valueOf(twin.getActionNextId()));
-                }
-                resultItem.put("followUpLinkedActionNextIds", twinIds);
-            }
         }
     }
 
@@ -1498,6 +1544,10 @@ public class McpApplyChangesService {
             for (ActionNext created : pc.createdActions) {
                 writeChangeLog(webUser, agentName, created, pc.project, "split_action",
                         "Created from split of action #" + pc.actionNextId);
+            }
+            for (ActionNext copy : pc.linkedCopies) {
+                writeChangeLog(webUser, agentName, copy, copy.getProject(), "split_action",
+                        "Linked-project copy, from split of action #" + pc.actionNextId);
             }
             return;
         }

@@ -515,25 +515,7 @@ public class ActionCompletionService {
     }
 
     private List<ActionNext> resolveSharedActionSiblings(Session dataSession, ActionNext selectedAction) {
-        List<ActionNext> singleAction = new ArrayList<ActionNext>();
-        if (selectedAction == null) {
-            return singleAction;
-        }
-        singleAction.add(selectedAction);
-        if (selectedAction.getActionSet() == null
-                || selectedAction.getActionSet().getActionSetType() != ActionSetType.SHARED) {
-            return singleAction;
-        }
-        int actionSetId = selectedAction.getActionSet().getActionSetId();
-        Query siblingQuery = dataSession.createQuery(
-                "from ActionNext an where an.actionSet.actionSetId = :actionSetId order by an.actionNextId");
-        siblingQuery.setParameter("actionSetId", actionSetId);
-        @SuppressWarnings("unchecked")
-        List<ActionNext> siblings = siblingQuery.list();
-        if (siblings == null || siblings.isEmpty()) {
-            return singleAction;
-        }
-        return siblings;
+        return SharedActionSiblings.resolve(dataSession, selectedAction);
     }
 
     private Project resolveProject(Session dataSession, ActionNext action) {
