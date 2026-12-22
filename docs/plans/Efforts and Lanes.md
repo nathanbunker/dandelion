@@ -1,6 +1,6 @@
 ## Plan: Efforts and Lanes
 
-Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 built in 5.38.0, reviewed and deployed to production 2026-12-21 with v5.25; Phase 3 built in 5.39.0 and deployed to production 2026-12-22 (no migration). Phase 4 built in 5.40.0 with v5.26 (2026-12-22, local and staged, not deployed), awaiting review.** This plan comes from Dandelion action
+Status: **design settled; Phase 1 built in 5.37.0, reviewed and deployed to production 2026-12-21 with v5.24; Phase 2 built in 5.38.0, reviewed and deployed to production 2026-12-21 with v5.25; Phase 3 built in 5.39.0 and deployed to production 2026-12-22 (no migration). Phase 4 built in 5.40.0 and deployed to production 2026-12-22 with v5.26.** This plan comes from Dandelion action
 [799740](https://dandelion-daily.org/FocusedActionServlet?completingActionNextId=799740) (2026-12-21). The
 design was worked out with Nathan in that session. Treat the decisions below as settled. The background
 (how multi-step work runs today and the options that were weighed) is at the end. Mockup with real data (a
