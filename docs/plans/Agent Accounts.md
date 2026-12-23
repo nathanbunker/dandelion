@@ -1,5 +1,8 @@
 # Agent Accounts (5.42.0, v5.27)
 
+Released 2026-12-23: 5.42.0 deployed to production with v5.27, and the PC launcher updated the same day. Every bill
+code is still unset, so everything runs in Personal. Still to do: a first interactive session in the AIRA account.
+
 Each project can have its own Claude account, so a session started from Dandelion opens in the right
 one: AIRA work in Nathan's AIRA team account, personal work in his personal one, others later.
 Dandelion action 799805. Designed and built 2026-12-22.
