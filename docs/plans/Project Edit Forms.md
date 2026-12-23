@@ -1,6 +1,6 @@
 # Project Edit Forms (5.43.0)
 
-Dandelion action 799837. Built 2026-12-23; not yet deployed to production.
+Dandelion action 799837. Built and deployed to production 2026-12-23 (no migration).
 
 ## What 5.43.0 does
 
