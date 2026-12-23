@@ -13,6 +13,7 @@ import org.dandeliondaily.shared.render.QuickCaptureRenderer;
 import org.dandeliondaily.shared.render.ActionThreadView;
 import org.dandeliondaily.shared.service.ActionNotNowService;
 import org.dandeliondaily.shared.service.ActionThreadService;
+import org.dandeliondaily.shared.service.ProjectEditLink;
 import org.openimmunizationsoftware.pt.AppReq;
 import org.openimmunizationsoftware.pt.WorkspaceRegistry;
 import org.openimmunizationsoftware.pt.model.ActionNext;
@@ -187,6 +188,21 @@ public class FocusedActionPageRenderer {
         }
 
         /**
+         * The full project edit page, one click from the action. For a linked action this is the
+         * action's own project, not the other one named beside it: its own project decides the
+         * Claude account.
+         */
+        String editProjectLink(ActionNext action) {
+                if (action.getProject() == null) {
+                        return "";
+                }
+                String href = ProjectEditLink.href(action.getProject().getProjectId(),
+                                "FocusedActionServlet?completingActionNextId=" + action.getActionNextId());
+                return " <a class=\"fa-edit-project\" href=\"" + escapeHtml(href) + "\" title=\"Edit "
+                                + escapeHtml(n(action.getProject().getProjectName())) + "\">Edit project</a>";
+        }
+
+        /**
          * The current action's project for the This project row and drawer. Counts are open READY
          * actions by group; the groups hold the picker rows, ending with a read-only Done today.
          */
@@ -328,6 +344,7 @@ public class FocusedActionPageRenderer {
                 }
                 out.println("          <div class=\"fa-main-title\">" + descriptionForDisplay
                                 + " <span class=\"fa-project-subtitle\">" + escapeHtml(projectName) + "</span>"
+                                + editProjectLink(action)
                                 + " <button type=\"button\" class=\"fa-action-id\" title=\"Action number: click to copy\""
                                 + " onclick=\"faCopyActionId(this, '" + action.getActionNextId() + "')\">#"
                                 + action.getActionNextId() + "</button></div>");
@@ -1822,6 +1839,7 @@ public class FocusedActionPageRenderer {
                 out.println("  .fa-main-title i { font-style: italic; }");
                 out.println("  .fa-project-subtitle { font-size: 14px; letter-spacing: .02em; text-transform: uppercase; color: var(--fa-fg-4a6350); }");
                 out.println("  .fa-main-title .fa-project-subtitle { margin-left: 10px; vertical-align: baseline; }");
+                out.println("  .fa-edit-project { margin-left: 8px; font-size: 12px; vertical-align: baseline; white-space: nowrap; color: var(--fa-fg-4a6350); }");
                 out.println("  .fa-action-id { margin-left: 8px; vertical-align: baseline; border: 1px solid var(--fa-bd-c9d4c6); border-radius: 10px; background: var(--fa-bg-f5faf4); color: var(--fa-fg-6a7a68);"
                                 + " font: inherit; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: .02em; padding: 1px 7px; cursor: pointer; }");
                 out.println("  .fa-action-id:hover { background: var(--fa-bg-e6f0e3); color: var(--fa-fg-274127); }");

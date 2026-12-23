@@ -26,6 +26,7 @@ import org.dandeliondaily.shared.render.ActionEditorRenderer;
 import org.dandeliondaily.shared.render.ActionRescheduleRenderer;
 import org.dandeliondaily.shared.render.QuickCaptureRenderer;
 import org.dandeliondaily.shared.render.ActionRecoveryRenderer;
+import org.dandeliondaily.shared.service.ProjectEditLink;
 import org.openimmunizationsoftware.pt.AppReq;
 import org.openimmunizationsoftware.pt.model.BillCode;
 import org.openimmunizationsoftware.pt.model.Project;
@@ -2355,6 +2356,9 @@ public class DashboardPageRenderer {
                                 "        <button id=\"ddCurrentProjectSubmitBtn\" type=\"submit\" class=\"dd-btn dd-btn-primary\">Save Project</button>");
                 out.println(
                                 "        <button type=\"button\" class=\"dd-btn dd-btn-secondary\" onclick=\"ddCloseCurrentProjectEditModal(event)\">Cancel</button>");
+                out.println("        <a id=\"ddCurrentProjectAllSettings\" href=\"" + escapeHtml(
+                                ProjectEditLink.href(project.getProjectId(), dashboardPath))
+                                + "\" title=\"Also folders, Claude account and contract budget\">All settings</a>");
                 out.println("      </div>");
                 out.println("    </form>");
                 out.println("  </div>");
@@ -2388,6 +2392,8 @@ public class DashboardPageRenderer {
                                 "    if (projectIdField) { projectIdField.value = isCreate ? '' : ddCurrentProjectDefaults.projectId; }");
                 out.println("    if (title) { title.textContent = isCreate ? 'Add Project' : 'Edit Project'; }");
                 out.println("    if (submitBtn) { submitBtn.textContent = isCreate ? 'Add Project' : 'Save Project'; }");
+                out.println("    var allSettings = document.getElementById('ddCurrentProjectAllSettings');");
+                out.println("    if (allSettings) { allSettings.style.display = isCreate ? 'none' : ''; }");
                 out.println("  }");
                 out.println("  function ddFillCurrentProjectFormFromDefaults() {");
                 out.println("    var form = document.getElementById('ddCurrentProjectEditForm');");

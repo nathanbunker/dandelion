@@ -24,6 +24,7 @@ import org.openimmunizationsoftware.pt.model.ProjectContactAssignedId;
 import org.openimmunizationsoftware.pt.model.ProjectStatus;
 import org.openimmunizationsoftware.pt.model.ReviewInterval;
 import org.openimmunizationsoftware.pt.model.WebUser;
+import org.dandeliondaily.shared.service.ProjectEditLink;
 import org.dandeliondaily.shared.service.ProjectIconService;
 
 /**
@@ -59,6 +60,7 @@ public class ProjectEditServlet extends ClientServlet {
       PrintWriter out = appReq.getOut();
       Session dataSession = appReq.getDataSession();
       String action = appReq.getAction();
+      String returnTo = ProjectEditLink.safeReturnTo(request.getParameter(ProjectEditLink.PARAM_RETURN_TO));
 
       appReq.setTitle("Projects");
       printHtmlHead(appReq);
@@ -213,7 +215,7 @@ public class ProjectEditServlet extends ClientServlet {
           } finally {
             trans.commit();
           }
-          response.sendRedirect("ProjectServlet?projectId=" + project.getProjectId());
+          response.sendRedirect(returnTo != null ? returnTo : "ProjectServlet?projectId=" + project.getProjectId());
           return;
         }
       }
@@ -222,6 +224,10 @@ public class ProjectEditServlet extends ClientServlet {
       out.println("<form action=\"ProjectEditServlet\" method=\"POST\" accept-charset=\"UTF-8\">");
       out.println(
           "<input type=\"hidden\" name=\"projectId\" value=\"" + project.getProjectId() + "\">");
+      if (returnTo != null) {
+        out.println("<input type=\"hidden\" name=\"" + ProjectEditLink.PARAM_RETURN_TO + "\" value=\""
+            + escapeHtmlAttr(returnTo) + "\">");
+      }
       boolean externalManaged = project.isExternalManaged();
       String externalReadonly = externalManaged ? " readonly" : "";
       out.println("<table class=\"boxed-full\">");
@@ -413,7 +419,8 @@ public class ProjectEditServlet extends ClientServlet {
 
       out.println("  <tr class=\"boxed\">");
       out.println(
-          "    <td class=\"boxed-submit\" colspan=\"2\"><input type=\"submit\" name=\"action\" value=\"Save\"></td>");
+          "    <td class=\"boxed-submit\" colspan=\"2\"><input type=\"submit\" name=\"action\" value=\"Save\">"
+              + (returnTo == null ? "" : " <a href=\"" + escapeHtmlAttr(returnTo) + "\">Cancel</a>") + "</td>");
       out.println("  </tr>");
       out.println("</table>");
       out.println("</form>");

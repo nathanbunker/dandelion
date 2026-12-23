@@ -14,7 +14,9 @@ import org.dandeliondaily.projecthealth.model.ProjectReportModel;
 import org.dandeliondaily.projecthealth.model.ProjectPatchLinkDisplayModel;
 import org.dandeliondaily.projecthealth.model.ProjectTagSummaryRowModel;
 import org.openimmunizationsoftware.pt.model.ProjectPatchLink;
+import org.dandeliondaily.shared.service.ProjectEditLink;
 import org.openimmunizationsoftware.pt.AppReq;
+import org.openimmunizationsoftware.pt.WorkspaceRegistry;
 import org.openimmunizationsoftware.pt.model.BillCode;
 import org.openimmunizationsoftware.pt.model.ProjectFactDefinition;
 import org.openimmunizationsoftware.pt.model.Project;
@@ -1323,6 +1325,19 @@ public class ProjectHealthPageRenderer {
                 out.println("</div>");
         }
 
+        /** The full edit page only opens projects in the user's own workspace, so patch projects get no link. */
+        private String allSettingsLink(Session dataSession, WebUser webUser, ProjectHealthPageModel model,
+                        Project project) {
+                Integer ownWorkspaceId = webUser == null ? null
+                                : WorkspaceRegistry.getWorkspaceIdForWebUserId(dataSession, webUser.getWebUserId());
+                if (ownWorkspaceId == null || !ownWorkspaceId.equals(project.getWorkspaceId())) {
+                        return "";
+                }
+                return "        <a id=\"phProjectAllSettings\" href=\""
+                                + escapeHtml(ProjectEditLink.href(project.getProjectId(), openActionBaseHref(model)))
+                                + "\" title=\"Also folders, Claude account and contract budget\">All settings</a>\n";
+        }
+
         private void printProjectEditModal(PrintWriter out, AppReq appReq, ProjectHealthPageModel model,
                         int selectedProjectId) {
                 Session dataSession = appReq.getDataSession();
@@ -1492,7 +1507,8 @@ public class ProjectHealthPageRenderer {
                 out.println("      </select></div>");
 
                 out.println(
-                                "      <div class=\"ph-form-actions\">\n        <button id=\"phProjectSubmitBtn\" type=\"submit\" class=\"ph-btn ph-btn-primary\">Save Project</button>\n        <button type=\"button\" class=\"ph-btn\" onclick=\"phCloseProjectEditModal(event)\">Cancel</button>\n      </div>");
+                                "      <div class=\"ph-form-actions\">\n        <button id=\"phProjectSubmitBtn\" type=\"submit\" class=\"ph-btn ph-btn-primary\">Save Project</button>\n        <button type=\"button\" class=\"ph-btn\" onclick=\"phCloseProjectEditModal(event)\">Cancel</button>\n"
+                                                + allSettingsLink(dataSession, webUser, model, project) + "      </div>");
                 out.println("    </form>");
                 out.println("  </div>");
                 out.println("</div>");
@@ -1577,6 +1593,8 @@ public class ProjectHealthPageRenderer {
                                 "    var defaults = window.phProjectDefaults || {}; var actionField = document.getElementById('phProjectFormAction'); var projectId = document.getElementById('phProjectId');");
                 out.println(
                                 "    var title = document.getElementById('phProjectModalTitle'); var submit = document.getElementById('phProjectSubmitBtn');");
+                out.println(
+                                "    var allSettings = document.getElementById('phProjectAllSettings'); if (allSettings) { allSettings.style.display = isCreate ? 'none' : ''; }");
                 out.println("    if (!isCreate) {");
                 out.println(
                                 "      if (actionField) { actionField.value = 'saveProjectEdit'; } if (projectId) { projectId.value = defaults.projectId || ''; }");
